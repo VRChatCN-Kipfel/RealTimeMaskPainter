@@ -1,0 +1,56 @@
+# RealTimeMaskPainter — public repository ignore rules
+# Never commit author's internal workspace, reference source copies, real/third-party
+# assets, user projects, or screenshots containing such assets.
+
+# Unity project / generated
+[Ll]ibrary/
+[Tt]emp/
+[Oo]bj/
+[Bb]uild/
+[Bb]uilds/
+[Ll]ogs/
+[Uu]ser[Ss]ettings/
+*.csproj
+*.sln
+*.user
+*.pidb
+*.booproj
+*.svd
+*.pdb
+*.mdb
+*.opendb
+*.VC.db
+
+# Plugin runtime outputs / user projects
+MaskPainterProjects/
+Assets/MaskPainter/
+Screenshots/
+
+# Author internal workspace / evidence / reference copies / test samples
+work/
+research/
+psd_samples/
+v012_test/
+tmp_ps/
+*.psd
+*.psb
+*.psd.bak
+*.mpmask
+*.mpmask.bak
+
+# Never commit real/third-party assets or screenshots containing them
+*.png
+*.jpg
+*.jpeg
+*.tga
+*.bmp
+*.tif
+*.tiff
+*.exr
+*.fbx
+*.glb
+*.gltf
+*.blend
+
+# If you add self-made screenshots/icons, explicitly unignore them and verify rights:
+# !screenshots/owned-example.png

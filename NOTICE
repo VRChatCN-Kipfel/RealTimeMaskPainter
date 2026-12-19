@@ -1,0 +1,26 @@
+RealTimeMaskPainter v0.12.1
+Copyright (c) 2026 RealTimeMaskPainter contributors
+Licensed under the MIT License (see LICENSE).
+
+This distribution contains original code only (Editor/ sources, shader, HUD sampler,
+PSD codec). It has no runtime third-party dependencies and bundles no third-party
+binaries, images, fonts, PSD samples, or reference source code.
+
+Development-time references (format knowledge / algorithm behavior only; no source
+code copied or redistributed) include:
+  - psd-tools (MIT)            https://github.com/psd-tools/psd-tools
+  - ag-psd (MIT)               https://github.com/Agamnentzar/ag-psd
+  - Paint.NET PSD Plugin       https://github.com/PsdPlugin/PsdPlugin
+      (MIT; portions BSD-3-Clause, Copyright (c) 2006 Jonas Beckeman)
+  - PhotoCraft (MIT OR Apache-2.0) https://github.com/storytold/photocraft
+  - Adobe Photoshop File Formats Specification (public format documentation)
+Full copyright notices and license texts are in THIRD_PARTY_NOTICES.md
+(also bundled inside the unitypackage as Editor/THIRD_PARTY_NOTICES.md).
+
+Test-only tools and assets (psd-tools, Photoshop 2023, Unity, real PSD samples,
+user project textures/models, screenshots with such assets) are NOT distributed.
+"Adobe", "Photoshop", "PSD", "Unity", "Paint.NET" and "PhotoCraft" are trademarks
+of their respective owners; this project is not affiliated with or endorsed by them.
+
+See LICENSE_AUDIT.md for the open-source license audit and PUBLISHING_CHECKLIST.md
+for GitHub/public-release guidance.

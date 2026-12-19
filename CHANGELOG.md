@@ -1,0 +1,97 @@
+# 更新日志（CHANGELOG）
+
+## v0.12.1 — 变换实时预览 / 图片作选中层底图 / 多图层同时变换 / 钢笔闭合锚点编辑（2026-12-19）
+
+> 四项交互/渲染修复；`.mpmask`/PSD 格式与设置键不变，可直接覆盖升级。验证见 [VALIDATION_REPORT.md](VALIDATION_REPORT.md)；开发证据保留在作者内部工作区，不随公开包分发。
+
+### 修复
+- **自由变换过程中实时渲染**：
+  - 画布合成预览：变换层实时参与底图/其它图层/混合/透明度合成，预览 bbox 覆盖实时变换后的目标范围（画布外也能看到），不再只画一张未合成贴图；变换框只画边框/手柄/中心点。
+  - 场景模型实时预览：拖动缩放/旋转/移动时同步刷新 `_realtimePreviewTexture` 并 `SceneView.RepaintAll`（约 30ms 节流；松手/确认强制刷新）。
+  - GPU：`Hidden/MaskPainterCompose` LAYER pass 新增 `_UseTransform` 分支——按统一变换的层目标中心/尺寸/角度把画布像素逆映射到源层，4-tap 预乘 alpha 双线性（与确认 `ResampleTransform`/CPU 重采样同公式），再走原有 W3C 混合/不透明度合成；层贴图缓存/预算不变。CPU 回退路径用 `TryGetTransformSample` 同样支持。
+  - 实测：变换中画布/场景实时预览 GPU 与 CPU 逐像素 max=0；拖动期间场景 realtime 贴图 13,222 像素变化（1024×1024、overrides=7）。
+- **图片作为选中图层底图（选中哪层只调整哪层）**：
+  - 已有文档 `添加图片…`/拖入图片：优先作用于当前选中像素图层（多选时以当前活动层为准；活动层无效才退回选中节点）；不再无条件新建层。空层（无像素或全透明）→ 图片原尺寸居中直接成为该层图像；已有内容→图片铺在下方、原内容保留在上层，bounds 取并集；仅该层变化，其它图层（包括其它已选层）不动。
+  - 载入后自动进入自由变换；`Esc` 取消恢复导入前；确认后 `Alt+Z` 一步撤销回导入前（含载入+变换）；取消不留下多余撤销。
+  - 无可用选中像素层（如仅选中分组）→ 回退现有新层逻辑（插入当前分组/选中位置），不破坏原有行为。
+  - `载入到当前图层`（`LoadMaskCopy`）：显式只作用于当前选中像素层（活动层/选中节点；分组无效时提示），其它层不动，可撤销；状态文案更新。
+  - `设为底图…` 保持全局底图/新工程语义；逻辑/拖放提示/按钮 tooltip 同步更新。
+- **多图层/分组同时自由变换**：
+  - `Ctrl+T`/工具栏 `自由变换`：变换目标 = 选中集合展开（顶层选中像素层；选中分组递归展开全部像素子层；跳过空层/全透明层），统一包围盒；各层按统一缩放/旋转/平移独立推导目标中心/尺寸/角度并重采样；未选中/分组外图层完全不动。
+  - 选中分组时保留分组选择（可连续整组变换）；多选时保留原选择，`_activeLayer` 指向首个像素目标；单层行为不变（含再次 `Ctrl+T` 确认）。
+  - 确认时一次推入包含全部受影响层像素快照的撤销状态（`UndoState.pixelSnapshots`；撤销恢复各层像素/bounds/opacity/blend，一步生效）；取消恢复全部；确认前校验合计像素上限（单层 1.2 亿/合计 1.6 亿）防止极端 OOM。
+  - 变换中保存/另存/导出先提交变换再写盘（`EnsureTransformCommittedForIO`）；`ClearMask`/`CreateMask` 清理变换状态。
+- **钢笔闭合后最后/重合锚点可拖动**：
+  - 命中优先级重写：当前未闭合路径 > 后画/上层闭合路径；同层锚点 > 手柄；距离差 ≤0.75px 视为重合，按“后加入/最后锚点、锚点优先”取顶层（`ConsiderPenHit`）。闭合路径末锚点与首锚点重合时，拖动命中最后锚点；`CloseCurrentPenContour` 后仍可继续编辑任意锚点/手柄。
+  - 点击起点闭合时若最后锚点与起点重合，保持按下可直接拖出最后锚点（`_penDragKind=Anchor` arm 在闭合后的最后锚点；不移动不产生改动）；未重合时闭合行为不变。
+  - 闭合锚点拖动首次改动推入“调整钢笔锚点/手柄”撤销；撤销恢复闭合路径；`RebuildPenOverlay`/重绘正常；工具提示与闭合状态文案更新。
+  - 真实鼠标验证：闭合路径最后锚点从 `(0.330,0.500)` 拖到 `(0.380,0.580)`，撤销计数 +1；开发探针覆盖非重合拖动、重合 tie-break、闭合手势拖动、撤销恢复。
+
+### 验证与回归
+- `V0121Probe`（开发期，已清理）**26/26 PASS**：多选变换启动/实时预览/GPU==CPU（max=0）/移动确认与未选层不变/撤销/取消/旋转缩放/单层 toggle/保存中变换；分组展开与变换；图片入空层/非空层（原内容在上）、取消恢复、确认+一步撤销、多选只作用活动层、`LoadMaskCopy` 只作用选中层+撤销；钢笔闭合后最后锚点拖动/撤销/重合 tie-break/闭合手势拖动；场景实时预览 changedPx=13,222、GPU==CPU max=0。
+- 生产自检保持 PASS：`实时蒙版绘制/自检（不改材质）`（23 项）+ `实时蒙版绘制/自检 v0.12（PSD/GPU/HUD/混合）`（6 项）。
+- 附加边界探针（已清理）**3/3 PASS**：仅选中空分组/空层时不变换任何图层（不会把未选中的活动层卷入）；`active` 与选中项不同时只变换选中图层。
+- 未新增/修改第三方代码；PSD codec 11 文件未改（哈希不变）；`Editor/` 仍为 45 文件（41 `.cs` + shader + asmdef + 包内 `LICENSE.md` + `THIRD_PARTY_NOTICES.md`）。
+
+## v0.12.0 — 开源合规审核与整改（2026-12-19 后置，代码未改，包/文档更新）
+
+> 完整审核见 [LICENSE_AUDIT.md](LICENSE_AUDIT.md)；发布前按 [PUBLISHING_CHECKLIST.md](PUBLISHING_CHECKLIST.md)。
+
+- **公开包移除含用户/第三方美术的截图**：原 `screenshots/` 12 张实拍含用户工程贴图缩略图/真实贴图/模型 UV 或本机路径；已移出公开 dist/zip（仅保留作者内部证据，不随公开包分发）；文档改为“内部证据、不公开”。
+- **第三方声明重写并补齐完整许可文本**（`THIRD_PARTY_NOTICES.md` + `NOTICE`）：逐项准确版权与许可——psd-tools（MIT，1.28 LICENSE: Copyright (c) 2019 Kota Yamaguchi）、ag-psd（MIT，2016 Agamnentzar；附注图片/笔刷与 pdf.js Apache-2.0 CMYK 系数未使用）、Paint.NET PSD Plugin（MIT + 部分 BSD-3-Clause，Jonas Beckeman 2006）、PhotoCraft（**MIT OR Apache-2.0**，Copyright (c) 2026 ArtCraft Team and the PhotoCraft contributors；更正此前“MIT / storytold”表述，并补充 `MaskSelection.cs` 抗锯齿思路归属）、Adobe 规范、Unity Companion License 只读参考说明、开发工具/真实样例声明、商标免责声明。
+- **unitypackage 内置许可**：新增 `Editor/LICENSE.md`、`Editor/THIRD_PARTY_NOTICES.md` 并重新导出（43 代码 + 2 许可文件 + `.meta`）；满足 MIT “随副本附版权与许可声明”。
+- **文档脱敏**：`VALIDATION_REPORT.md` 去除本机绝对路径/用户名/用户文档名 文件名；`PSD_CODEC_REPORT.md` 去除 用户文档名 与内部清单引用并更正许可段；公开文档增加“内部路径/真实样例/截图不随公开包分发”声明。
+- **内部证据移出公开包**：`archive/`（旧文档含本机路径/素材名）、`PSD_CODEC_FINAL_MANIFEST.md`、旧 `THIRD_PARTY_NOTICES_PSD.md`、`screenshots/` 改存 `work/v012_internal/`（不发布）；README 索引更新。
+- **发布清单与 `.gitignore`**：新增 `PUBLISHING_CHECKLIST.md`（公开仓库结构、禁止提交清单、检查命令、维护规则）与 `.gitignore` 模板；明确 `work/`、参考副本（psd-tools/Unity PsdImporter 等）、真实 PSD/贴图/模型、截图不得进公开仓库。
+- **审核结论**：无 GPL/AGPL、无未声明第三方代码/二进制/素材随包；参考项目均 MIT/BSD-3/MIT OR Apache-2.0；残余风险低。代码未改动（PSD codec 11 文件哈希与冻结清单一致）；unitypackage 与 zip 因许可文件/文档更新而重新打包，SHA-256 见 `SHA256SUMS.txt`。
+
+## v0.12.0 — 2026-12-19
+
+**主题：PS 式图层/画布外像素、纯 C# PSD 互通、自由变换、撤销预算、自动保存/恢复、GPU 合成、硬件 HUD、保存/另存/导出/设置/场景锁。**
+
+### 新增
+- **PS 式图层与可变边界**：每层独立 `bounds`（画布坐标、左下原点）；**画布外像素保留不裁切**；画布预览把画布外区域压暗；图层缩略图包含画布外内容；导出只取画布内。底图/场景贴图/导入图片解耦（`_basePixels` / `_baseSource` / `_targetTexture`）。
+- **图层属性**：不透明度（0–255）、混合模式（20 分离 + 6 非分离，PSD 4 字符键；`MaskBlend` CPU 参考实现，W3C/PS 公式）；分组/解组、拖拽排序、复制/删除、重命名、显隐。
+- **纯 C# PSD 编解码模块**（`Editor/Psd/`，11 文件约 7.1k 行，运行时不依赖第三方）：导入 8-bit RGB/RGBA/灰度、组、隐藏层、剪贴、不透明度、混合键、文字/形状/智能对象缓存栅格化、调整/填充/效果烘焙、蒙版、负/超画布 bounds、中文名、`0x4D50` 底图标记；导出像素层+组+隐藏+bounds+RLE+合并图+标记；不合并图层。
+- **PSD 导入确认窗**：底图规则（自动/全部作为图层/最底层作底图）、强制栅格化/烘焙清单、警告、继续/取消；已有文档追加为图层（居中、底图不变、可撤销）。
+- **PSD 桥接**：副本复制去重（`Assets/MaskPainter/PSD/`）、当前文件/回写、底图提取与切回；`ExistingDocumentHasBase=true` 时不抽底图（全层保留），前端 fold-back 幂等。
+- **图片导入/拖放**：PNG/JPG（Unity）+ TGA/BMP（纯 C#）；拖入窗口/按钮/设为底图；空文档→图片作底图新工程；已有文档→新层居中+自由变换；SHA-256 内容去重；`Assets/MaskPainter/Images/`。
+- **自由变换**：四角/边缩放（Shift 等比）、框外旋转（Shift 15°）、框内移动、−90/+90/重置/确认/取消、`Ctrl+T`、`Enter/Esc`；确认后半浮点 GPU 或 CPU 双线性重采样（alpha 预乘），可产生负/超画布 bounds；撤销支持新层/已确认层。
+- **工程 `.mpmask`（MPK1）**：JSON manifest + Deflate 分段（base→层先序→选区）+ 尾部 SHA-256；原子写 + `.bak`；保存/读取底图、图层（含画布外）、组、选区、显示模式、当前层、关联贴图 GUID、设置；PNG 四种内容、JPEG 四种内容+质量导出。
+- **保存/另存/导出体系**：`Ctrl+S` 保存当前；`Ctrl+Alt+S`/`Ctrl+Shift+S` 另存为；`导出…` 导出副本；`导出到电脑…`（Downloads）；默认格式、覆盖确认、记住目录、默认路径、内联反馈、打开文件夹；`另存为` 工程/PSD 成为当前文件，PNG/JPEG 不改当前。
+- **撤销预算**：64×64 分块写时复制（tile）；默认 **100 步 / 512 MB**；选区操作只捕获选区 bbox；整层/结构/变换用整层或轻量快照；超限淘汰最旧；≥75% 黄条 / ≥95% 红条 + `清理旧撤销`（保留较新一半）；`Alt+Z`/菜单撤销/工具栏撤销数（无重做）。
+- **自动保存/恢复**：默认 10 分钟（空闲才写）；`.mpmask` 原子更新 + `.bak`；PSD/未保存文档只写恢复点；`Autosave/` 扫描；底部 `恢复/忽略` 两行紧凑提示；关窗恢复点；`恢复` 打开为未保存脏文档。
+- **设置窗**：默认格式、自动保存、锁定场景保存、覆盖确认、撤销步数/内存、GPU 优先级、HUD、导入复制/去重与栅格化提示、重置默认、路径说明；EditorPrefs 前缀 `MaskPainter.v012.`。
+- **场景保存锁定**：临时可写快捷键配置（`MPLock<时间><随机>` 字母数字）清空 `Main Menu/File/Save`、`Save As...`；解锁/关窗/重载/退出切回并尝试清理；原配置与自定义快捷键不被修改；`InitializeOnLoad` 崩溃恢复；失败如实提示。**仅快捷键**。
+- **GPU 合成/变换**：`Hidden/MaskPainterCompose` shader（4 pass：BASE/LAYER/COPY/TRANSFORM）+ `MaskGpuCompositor`；`ARGBHalf` 中间 RT + 最终 `ARGB32` 单次量化；整数像素中心采样；图层贴图按 `(id, version, ref, bounds)` 缓存；GPU 优先/自动/CPU 优先；不支持混合/超 2GB 贴图/异常自动回退 CPU；覆盖画布预览、实时预览、可见合成/导出、PSD 合并图、变换重采样。
+- **硬件 HUD**：画布右下角常驻，1 秒采样；CPU/进程内存（`K32GetProcessMemoryInfo`，避开 Unity Mono `WorkingSet64` 坑）/GPU/显存（Windows PDH 英文计数器 3D+HP3D；DXGI 显卡名）；不可用 `—`；CPU 高/内存高暖色；设置可关；后台线程 + 超时 + 缓存；无网络、无第三方依赖。
+- **自检**：`MaskPainterV012SelfTest`（6 项：默认参数、26 混合键、PSD 往返、GPU 合成/变换 vs CPU、HUD）；旧自检 23 项保持 PASS。
+- **文档**：新 `README.md`、`CHANGELOG.md`、`VALIDATION_REPORT.md`、`OPTIMIZATION_ROUNDS.md`、`PSD_CODEC_REPORT.md`、`PSD_CODEC_FINAL_MANIFEST.md`、`THIRD_PARTY_NOTICES*.md`；旧文档归档 `archive/`。
+
+### 修复/改进（相对开发中间态 & v0.11.2）
+- PSD：`0x4D50` 底图标记读取；`ExistingDocumentHasBase=true` 不再抽底图；未剪贴调整层作用范围为 0 的 `processed` 列表 bug；合并图按白底 matte 反算/写出；全局光角度资源 `0x040D`；效果 knockout/描边顺序；剪贴链在基底效果前；形状 SoCo/GdFl 覆盖；线性渐变几何；组效果扁平化；`ClippingAlphaApplied` 防导出二次裁切；导出/回导多例 changedPixels=0。
+- GPU：半浮点中间 RT 修复逐层 8-bit 量化累积；`_OutRes` 整数像素映射修复预览缩放边界 34 像素差异；`float4`/最近邻/SoftLight 公式修正；`GPU 合成` 与 CPU 预览/可见/导出/变换 max≤1。
+- 场景锁：从“直接 rebind 默认只读配置”失败改为“临时可写配置”方案；修复 `Invalid profile id`（配置名只允许字母数字且不宜过长）。
+- 恢复条：按钮被文本挤出/裁切 → 改为信息/说明/按钮三行右对齐；底部固定栏高度 198；左栏滚动区相应缩短。
+- 设置窗：场景锁定标签截断 → 缩短并加说明行；GPU 说明改为实际覆盖范围（PSD 调整/烘焙仍 CPU）。
+- 空文档/切图后保存状态残留：`ClearMask`/`SetTargetTexture` 重置当前文件/保存时间/反馈/恢复路径；空状态不再显示旧工程路径。
+- 自动保存文案：当前工程自动保存后底栏显示 `自动保存 HH:mm:ss`（不再被清空）；恢复点 3 行提示。
+- 导出弹窗清理无效自赋值告警；窗口版本注释更新 v0.12.0；初始 HUD 采样与 1 秒 UI 刷新。
+
+### 兼容性/迁移
+- 新工程格式 `.mpmask`；v0.11.x PNG 蒙版仍可用「载入已有蒙版/图片」/拖入/设为底图，不自动迁移图层结构。
+- 设置使用新前缀 `MaskPainter.v012.`；旧 `MaskPainter.*` 不受影响。
+- 旧 `MaskPainterStorage`/`SaveMask()` 保留旧 PNG 兼容路径；新保存/另存/导出不再主导旧 `Masks`。
+- 快捷键：撤销为 `Alt+Z`（窗口内与菜单级）；`Ctrl+Z` 保留给 Unity 场景撤销；无插件重做。
+
+### 已知限制
+见 `README.md` §13 与 `VALIDATION_REPORT.md` §7。
+
+---
+
+## v0.11.2 — 2026-12-19（上一版）
+- 修复调色板 HSV 色域/色相条方向颠倒导致指针错位；吸管光标改十字准星 + 中心点 + 取样范围框 + 悬停色块/hex 预览。
+- 旧版说明与验证见 `archive/`。
+
+## v0.11.1 / v0.11.0 / v0.10.0 …
+- 详见 `archive/README_v0.11.2.md`、`archive/VALIDATION_REPORT_v0.11.2.md`、`archive/OPTIMIZATION_ROUNDS_v0.11.2.md`。

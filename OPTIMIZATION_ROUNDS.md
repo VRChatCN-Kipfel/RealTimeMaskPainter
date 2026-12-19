@@ -1,0 +1,107 @@
+# 优化与迭代记录 — v0.12.1
+
+> v0.12.0 的完整实施轮次见下方保留章节（v0.12.0 交付后未删改）；v0.11.2 及更早的轮次记录见内部归档 `archive/OPTIMIZATION_ROUNDS_v0.11.2.md`（不随公开包分发）。本文件顶部新增 v0.12.1 轮次，下方保留 v0.12.0 记录。
+>
+> 公开版说明：`archive/` 与含用户/第三方素材的截图、真实样例、PS 夹具仅保留在作者内部工作区，不随公开包分发；文中真实样例名仅用于说明验证覆盖（版权归原作者）。开源合规审核见 [LICENSE_AUDIT.md](LICENSE_AUDIT.md)。
+
+## v0.12.1 轮次（四项交互/渲染修复）
+
+### A. 变换过程实时渲染
+- 现状：变换中画布只叠加源纹理（`DrawTransformLayerAndHandles` 用 `_transformSourceTex`），未参与图层混合/透明度/其它层/底图；场景实时预览只在 `UpdateMaskPreview()` 触发，拖动事件不调用；确认后才重采样写回。→ 用户看到“贴图不实时渲染”。
+- 方案取舍：① 每次拖动重新 GPU 重采样整层到临时 RT；② 在合成 LAYER pass 内做逆变换采样。选 ②：零额外纹理分配、零层贴图重传（缓存/显存预算不变）、与现有混合/不透明度/底图公式天然组合，拖拽只更新 uniform（目标中心/尺寸/角度）。
+- 实现：`MaskGpuCompositor`/shader LAYER pass 增 `_UseTransform/_TfCenter/_TfSize/_TfAngle/_SrcSize`；4-tap 预乘 alpha 双线性（与 `ResampleTransform` 的 TRANSFORM pass/CPU `SampleFlatBilinear` 同公式）；`MaskGpuLayer` DTO 增 useTransform/tf*；`GetVisibleLayersBottomToTop(bool includeTransforming)` 使预览/实时预览包含变换层而导出/可见合成默认排除；CPU 回退将 `CompositeLayersAt/CompositeOverBaseAt` 的取像素改为 `TryGetCompositingPixel`→`TryGetTransformSample`；预览 bbox 用 `TryGetTransformedLayerBounds` 纳入实时目标范围；变换框不再画未合成贴图，只画边框/手柄/中心点。
+- 刷新：`UpdateTransformLivePreview(force)` 约 30ms 节流（`_transformPreviewLastUpdate`）；拖动分支每次调用；鼠标松开/确认/取消强制刷新；`UpdateMaskPreview()` 同时刷新画布与 `_realtimePreviewTexture` + `SceneView.RepaintAll`。
+- 实测：变换中画布/场景 realtime 预览 GPU vs CPU **max=0**（589,824 px / 1024²）；场景 realtime 贴图 changedPx=13,222；确认后结果与预览一致（移动整数像素 bounds 精确一致）。CPU 回退（`ForceCpuForTest`）同结果。
+
+### B. 图片作为选中图层底图 & 多图层同时变换（统一模型）
+- 先建立 `TransformLayerSnapshot`（层/像素/bounds/opacity/blend）与统一变换模型：
+  - `_transformLayers/_transformSnapshots`（变换起点状态）、`_transformCancelSnapshots`（取消恢复目标）、`_transformUndoSnapshots`（确认时推入的一次性撤销快照）；
+  - `_transformUnionOrigCX/CY/W/H` 记录原始并集框；每层目标中心/尺寸由统一框缩放/旋转推导（`GetLayerTransformTarget`）；`ComputeLayerTargetBounds` 得各层目标 bbox；`ResampleTransformLayerPixels` 用快照像素独立重采样（GPU 优先，CPU 回退）。
+- 多选/分组：`CollectTransformableLayers` 取顶层选中（`GetTopLevelSelectionInDisplayOrder`），分组递归展开像素子层，跳过空层/全透明层（`IsLayerEffectivelyEmpty`：新建层是画布大小全透明缓冲，必须识别，否则空层变换框会是整张布）；`ToggleTransform`/`BeginTransformForSelection`；确认后保留原选择（分组可连续整组变换），active 指向首像素目标；单层走同一路径（再次 `Ctrl+T` 确认）。
+- 撤销：`UndoState.pixelSnapshots`（含层/像素/bounds/opacity/blend）；`UndoLast` 恢复全部层；`EstimateUndoBytes` 计入内存预算；确认前校验单层 1.2 亿/合计 1.6 亿像素上限；取消恢复全部快照；新层导入路径保留原结构撤销/移除层行为。
+- 图片入选中层：`ImportDecodedImage` 优先目标 = 当前活动选中像素层（`_activeLayer`，须在选中集合内）→ 选中节点；空层直接设 bounds=居中图片尺寸 + 像素=图片；非空层与居中图片矩形取并集，逐像素“原内容 over 图片”（保留原内容在上层，图片作底图）；`BeginTransformImportIntoLayer` 以 postImport 为变换起点、preImport 为取消/撤销快照 → `Esc` 恢复导入前、确认后 `Alt+Z` 一步回导入前（取消不产生多余撤销）；多选只作用 active 层并 `SelectOnly(target)`；无可用像素层回退 `AddImageLayer`。`LoadMaskCopy` 增加目标选择（活动像素层/选中节点，分组提示）与其它层不动。
+- 保存交互：`EnsureTransformCommittedForIO` 接在 `SaveCurrent/OpenSaveAsDialog/OpenExportDialog`（变换中保存先提交，失败中止）；`ClearMask/CreateMask` 清理变换态；`_transformSourceTex` 不再创建/绘制（兼容字段保留 null）。
+- 测试：`V0121Probe` 多图层/分组/旋转缩放/撤销/取消/保存/图片入层/多选/`LoadMaskCopy` 全部 PASS；修正若干探针自身预期/口径错误（0.5×+30° 的 bbox 应为 47×47 而非 >60；多选时“当前层”应以 active 为准，故把应用目标规则改为优先 active 而非最后选中节点；`LoadMaskCopy` 撤销恢复是克隆数组，测试应以像素内容而非引用比较）。
+- 边界回归：`CollectTransformableLayers` 最终只保留“无选择时回退 active”；已有选择但选中项全为空层/空分组时返回空并提示，避免把未选中的 active 卷入变换。`V0121EdgeProbe` 3/3 PASS（空分组→0 目标/不启动变换；active 与选中不同→只变换选中层）。
+
+### C. 钢笔闭合后最后/重合锚点可拖动
+- 根因分析：直接 API 测试显示闭合后非重合最后锚点本来可拖（拖拽/撤销正常）；用户痛点集中在“重合/闭合手势”——① 首尾锚点重合时 `HitTestPen` 按最近且先遍历索引取胜，命中的是首锚点而非最后锚点；② 点击起点闭合时 `HandlePenMouseDown` 立即 `CloseCurrentPenContour(); return;`，若保持按下继续拖（PS 式闭合手势），拖动被忽略；③ 手柄与锚点同半径时手柄可能抢命中。
+- 修复：`ConsiderPenHit` 统一命中评分：当前未闭合路径（c=-1）> 后画闭合路径（更高 c）；锚点 > 手柄；距离差 ≤0.75px 视为重合按“更高索引/最后锚点”优先；锚点/手柄半径不变。闭合时若最后锚点与起点距离 ≤ `PenSnapPixels`：闭合后 arm `_penDragKind=Anchor` 到最后锚点（带 offset/起始值），同一手势继续拖动即可移动最后锚点；不移动则无改动；非重合闭合保持原行为。`CloseCurrentPenContour` 提示更新；工具选项文案压缩为两段（避免左栏过长）。
+- 真实鼠标验证：窗口 125% DPI 下 GUI 坐标×1.25 映射到屏幕后，拖动闭合路径最后锚点 `(0.330,0.500)→(0.380,0.580)`，undo 8→9；首次坐标未映射时落空新增当前路径锚点（符合未命中=加锚点），确认命中后正确。
+
+### D. 回归与工具
+- 生产自检两套重跑 PASS；`compile_check` 0 error；Unity 刷新 0 error；开发探针 26/26 PASS；实拍 3 张自绘合成图（内部证据）。
+- 版本：`AppVersionLabel=0.12.1`、窗口标题/注释/文档/包名同步；`.mpmask`/PSD 格式与 `MaskPainter.v012.` 设置键不变；PSD codec 11 文件未改（冻结哈希保持）。
+
+## 0. 调研 → 规格（开工前）
+- 调研现成方案/格式：psd-tools（MIT）、ag-psd（MIT）、Paint.NET PSD Plugin/PhotoshopFile（MIT）、Adobe PSD 规范；Unity 无内置 PSD 读写；避免 GPL（GIMP/ImageMagick 等仅作行为参考，不引入）。
+- 真实 PSD 样例只读调研：paizi1（ColorOverlay 单层）、paizi 文本+隐藏、qigai（智能对象+剪贴+效果）、hc_src（文字效果+调整+蒙版）、Nemu（39 层/调整/效果/组）、kipfel（124 层/54 调整）、SIf（19 组）、bridge.psd（840 MB 极端）。
+- 确认规格：默认撤销 512 MB / 100 步；HUD 画布右下角直显、无点击详情；自动保存默认 10 分钟；GPU 优先级 GPU 优先（默认）/自动/CPU 优先；PS 式保留画布外像素；PS 仅开发期验证/夹具（运行时不调用）；只使用开源成熟技术、不侵权。
+
+## 1. 核心/图层/合成/显示
+- 图层从“单画布像素数组”改为 `MaskLayerNode.{x,y,w,h,pixels}`（左下原点、行 0=底部；可超画布）；`CompositeLayersAt/CompositeOverBaseAt` 支持可变 bounds；`BuildVisibleCompositePixels` 覆盖 `画布 ∪ 可见层 bounds`；预览画布外压暗。
+- 缩放 2%–6400%、Ctrl+0/Ctrl+1、空格/中键平移、bbox 预览；`PreviewSize=768`、`MaxMaskSize=8192`。
+- `MaskBlend`：W3C/PS 公式，premultiplied float 累加，PSD 4 字符键（`div `/`idiv`/`smud`/`lddg`/`lbrn`/`fsub`/`fdiv`/`hue `/`sat `/`colr`/`lum `/`dkCl`/`lgCl`），20 分离 + 6 非分离；`pass/diss` 不支持。
+- 修复 SoftLight 公式（cs≤0.5 直接返回 d，之前错误地再叠加）——CPU/GPU 同步修正。
+- 自检/探针：CoreProbe 19 项、ImageProbe 22 项、UndoProbe 16 项全 PASS。
+
+## 2. 工程 IO / 保存 / 导出 / 自动保存 / 设置 / 场景锁
+- `.mpmask`（MPK1）：JSON manifest + Deflate 分段（base→层先序→选区）+ SHA-256；原子写 + `.bak`；支持画布外、组、opacity/blend、选区、设置、target GUID。
+- 保存规则：`Ctrl+S` 覆盖当前/无当前按默认格式；`Ctrl+Alt+S`/`Ctrl+Shift+S` 另存为；`导出…` 导出副本；`导出到电脑…` Downloads；`ExportWithRequest` 统一入口；另存工程/PSD 成为当前、PNG/JPEG 不改当前。
+- 自动保存：`.mpmask` 原子更新 + `.bak`、清脏、底部 `自动保存 HH:mm:ss`（修复被清空）；PSD/未保存只写恢复点、PSD 不变；空闲触发；恢复扫描排除当前；底部恢复条改为 3 行（信息/说明/右对齐 `恢复` `忽略`）——修复按钮被文本挤出。
+- 场景锁：第一版直接 `RebindShortcut(…, empty)` 在默认只读配置上抛 `Cannot rebind shortcut on read-only profile`；改为临时可写配置；固定名 `MaskPainterSceneLock` 删除后 `IsProfileIdValid` 仍 true 导致 `Profile not available`；再改为每次唯一短名（`MPLock<HHmmss><rand4>`，字母数字；下划线/长名触发 `Invalid profile id`）；临时配置继承当前快捷键；解锁切回 + 删除 + 下次按前缀兜底；启动/重载/退出清理；失败如实提示。真实 `Ctrl+S` 锁下验证。
+- 空状态保存残留：`ClearMask`/`SetTargetTexture` 重置当前文件/保存时间/反馈/恢复路径。
+- 设置窗：场景锁标签截断 → 短标签 + 说明行；GPU 说明改为实际覆盖范围（PSD 调整/烘焙 CPU）。
+- ProjectProbe 15 项、FlowProbe 16 项全 PASS；真实 Ctrl+S/Alt+S/Shift+S 验证。
+
+## 3. 图片 / 拖放 / 变换
+- PNG/JPG（Unity ImageConversion）+ TGA（未压缩/RLE 真彩/灰度）+ BMP（24/32 未压缩）纯 C#；输出 RGBA 左下原点。
+- 复制/去重：SHA-256 内容去重、同名不同内容 `_1`；导入规则（空文档→底图新工程；已有→新层居中+变换；设为底图→新工程/替换底图）；缩略图按层内容 fit 含画布外。
+- 变换：四角/边缩放、框外旋转、框内移动、顶栏/Enter/Esc/Ctrl+T；确认时半浮点 GPU 或 CPU 双线性（premul alpha）；可负/超画布；撤销新层/已确认层；变换中预览跳过原层，绘制矩阵预览 + pasteboard。
+- ImageProbe 22 项 PASS；实拍变换 demo/confirmed。
+
+## 4. 撤销预算
+- 64×64 分块写时复制（tile）；选区操作只捕获选区 bbox；整层/结构/变换轻量或整层快照；预算裁剪（步数/内存双上限，淘汰最旧）；`TrimOldUndoHalf` 清理保留较新一半；警告条 ≥75%/≥95% + `清理旧撤销`；工具栏 `撤销 ×N/max`；`Alt+Z`（菜单 + 窗口）撤销，无重做（避免与 Unity Ctrl+Z 冲突）。
+- UndoProbe：105 笔触→100 步/2.48 MB（整层约 400 MB）；64 MB→15 步/63.8 MB；清理→7 步/29.8 MB；选区填充 36 tiles/579 KB；警告/淘汰/整层撤销 PASS。实拍警告条。
+
+## 5. PSD 模块（子代理 `psd-codec` + 集成迭代）
+- 纯 C# 11 文件约 7.1k 行；Reader/Writer/Rasterizer/Adjustments/Effects/Descriptor/Json/Blend/Binary/Types/Codec；无第三方运行时依赖。
+- 迭代发现与修复（集成侧 + 子代理）：
+  1. `0x4D50` 标记：`ParseImageResources` 未赋 `BaseMarkerResource` → 回导 `HadBaseMarker=false`；修复后 marker/base/回导全通。
+  2. `ExistingDocumentHasBase=true` 仍抽底图 → 语义改为不抽（Base=null，全层保留）；前端 `FoldBaseBackIntoRoots` 幂等兜底。
+  3. Nemu 未剪贴调整“已烘焙到下方 0 个图层”：`ProcessContainer` 后未把像素链加入 `processed`；修复后 Nemu mean 28.99→**1.10**。
+  4. 合成图比较方法：RGBA 透明区 RGB 无意义 → 预乘+alpha 比较；RGB 合并图背景可能非白（248）→ 只比宿主有内容像素；paizi1 181→0、paizi 文本 62.9→0。
+  5. 导出/回导：`ClippingAlphaApplied` 防剪贴二次裁切（kipfel changedPixels 5728→0）；合并图白底 matte 反算/写出；PS 重存丢标记已知。
+  6. 效果/调整：剪贴链在基底效果前、效果 knockout/描边顺序、线性渐变几何投影、形状 SoCo/GdFl 覆盖、全局光角度 `0x040D`、组效果扁平化；hc_src 0.525、sw12 0.223、Nemu 1.10、kipfel 0.349（codec 独立）/0.259（集成）。
+- 集成探针：PsdProbe 13 项、PsdExtProbe 14 项 PASS；PS 2023 打开我们的 Nemu/paizi 导出；子代理 PS 夹具/PS 生成调整层证据。
+- 性能：kipfel 导入约 15.4 s（含界面预览/缩略图）、导出 2.1 s；SIf 56 层导出 14.1 s（超 GPU 贴图预算回退 CPU）；qigai 3.3 s/1.9 s；Nemu 0.9 s/0.5 s；子代理 codec 独立 kipfel 2.72 s/526 MB。
+
+## 6. GPU 加速
+- 第 1 轮：8-bit ARGB32 中间 RT；10 层极端混合对照 max 9；preview 因缩放采样差异 max 237 → 失败。
+  - 修正：`ARGBHalf` 中间 RT + 最终 `ARGB32` COPY 单次量化；`float4` 全精度；每帧像素中心采样；`_OutRes` 整数像素映射对齐 CPU 最近邻；SoftLight 公式修正。
+  - 结果：直接合成 max 9→3（仅 3/196608 像素 >2）；preview 237→1；可见/导出/灰度 max=2→**1**；基准无 >2 像素。
+- 第 2 轮：变换重采样 Pass（TRANSFORM）：手动 4-tap 预乘双线性；对照 max=1、515×463 2.5 ms。
+- 第 3 轮：显存预算（图层贴图 >2 GB 回退 CPU）；大文档 SIf/kipfel 自动走 CPU；GPU 连续失败 3 次禁用；优先级 Auto 阈值（≥3 层或 ≥256²）。
+- 基准：1024²×1–8 层 7–14 ms（CPU 260–1905 ms，22–138×）；2048²×1–4 层 37–65 ms（CPU 1.05–3.8 s）；4096²×1–4 层 161–169 ms（CPU 4.2–15.1 s）；冷启动 27–759 ms。
+- 说明：PSD 调整/效果烘焙仍 CPU（精度/回退/复用 codec）；实时预览 GPU 合成后回读贴图（非 RT 直挂）；URP/HDRP/非 Windows 未测。
+
+## 7. HUD 硬件采样
+- 子代理独立实现/实测 `HardwareSampler.cs`（81 KB，纯 C# + P/Invoke，无第三方）：
+  - 坑：Unity Mono 6.13 上 `Process.WorkingSet64/PrivateMemorySize64` 返回 0/旧值 → 主路径用 `K32GetProcessMemoryInfo`；`.NET` 的 `Process.Refresh()` 3.38 ms/102 KB 不可用；GPU 用 PDH 英文计数器（3D+HP3D 求和、显存按适配器去重求和）、后台线程 + 超时（25 ms）+ 缓存（3 s）+ 降级；DXGI 仅显示显卡名。
+  - 实测：GPU vs typeperf 平均偏差 0.52 pp/最大 1.29 pp；显存 0.4 MB/3.8 MB；CPU 0.34 pp；工作集 0.03%；Sample 触发 1.58 ms/p95 1.85 ms；缓存 0.011–0.035 ms；主线程 80 B/次；句柄/线程 20 次创建/释放无泄漏；Framework 160 PASS / Mono 155 PASS。
+- 集成：`MaskPainterHud.cs` 1 Hz 采样、画布右下角半透明条、不点击、暖色阈值、设置可关、OnDisable Dispose；窗口/探针实拍 `CPU 2% · 内存 10.9 GB · GPU 5% / 显存 5.7 GB`。
+
+## 8. UI/布局迭代
+- 导出弹窗/设置窗/PSD 导入确认窗/另存为实拍；发现并修：设置场景锁标签截断；恢复条按钮裁切；空状态旧路径残留；HUD 位置/字号；`保存/导出` footer 172→198 容纳恢复三行；左栏滚动区相应缩短。
+- 导出/PSD 弹窗底部留白偏多（保留更大高度以兼容 PSD 选项/滚动列表）。恢复条/状态行紧凑可读。
+- 变换时 UV 线框仍叠加显示（旧版行为）；保留（不影响操作，避免改变既有习惯）。
+
+## 9. 清理/交付
+- 删除 dev 探针/测试资产/恢复点；清 `MaskPainter.v012.*` 测试设置；清理后重编 0 error；两套生产自检 PASS；干净态实拍空白文档画笔/Alt+Z/HUD。
+- 打包：43 源文件（含 `Psd/`、`Shaders/`）+ 文档 + 归档 + 截图；unitypackage + zip + SHA256；移除旧 v0.11.2 dist。
+- 未验证项/限制见 `VALIDATION_REPORT.md` §7（真实外部拖入、真实变换手柄、utility 弹窗鼠标自动化、部分 PSD 效果逐项 PS 验证、URP/HDRP/NVIDIA/Intel、RT 直挂等）。
+
+## 10. 开源许可证审核与整改（2026-12-19 后置）
+- 交付后追加审核：扫描交付包/源码/文档/截图；核验 psd-tools、ag-psd、PsdPlugin、PhotoCraft、Unity PsdImporter 许可；与参考 C#/Python 源码做字符串字面量相似性抽查（PsdPlugin 共享 0；psd-tools 仅 19 个 PSD 格式键）。
+- 发现并整改：① 公开包截图含用户/第三方美术与本机路径 → 移出公开包；② 第三方声明遗漏 PhotoCraft/BSD-3、psd-tools 版权年份、PhotoCraft 双许可表述有误 → 重写并附完整 MIT/BSD 文本 + NOTICE；③ unitypackage 未内置许可 → 加入 `LICENSE.md`/`THIRD_PARTY_NOTICES.md` 重新导出；④ 文档含本机路径/用户文档名/内部清单 → 脱敏，归档/清单/旧通知移入内部；⑤ 新增 `LICENSE_AUDIT.md`、`PUBLISHING_CHECKLIST.md`、`.gitignore` 模板；⑥ 明确商标/测试素材/开发工具声明。
+- 代码零改动（仅注释/文档/许可文件与打包）；无 GPL/AGPL；残余风险低；发布前按清单排除 `work/` 与参考副本。
