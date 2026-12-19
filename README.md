@@ -4,6 +4,10 @@
 
 # RealTimeMaskPainter · 实时蒙版绘制
 
+<p align="center">
+  <b>简体中文</b> · <a href="README_EN.md">English</a> · <a href="README_JP.md">日本語</a>
+</p>
+
 > **像在 Photoshop 里一样画蒙版，像在 Unity 里一样实时看到结果。**
 
 **一个为 VRChat / 角色 / 贴图创作者与 Unity 工具开发者打造的 Editor-only 插件**：直接在 Unity 编辑器里画蒙版、管理 PS 式图层、做自由变换与钢笔曲线，边画边看场景模型实时效果，并可与 PSD 双向互通。**MIT 开源 · 零第三方运行时依赖 · 不改原贴图/原材质 · 不调用 Photoshop。**
@@ -32,7 +36,7 @@ RealTimeMaskPainter 把这个循环搬进了 Unity 编辑器：
 - ⚡ **为 2K/4K 贴图设计**：GPU 合成（GPU 优先 / 自动 / CPU 优先，自动回退）+ CPU 参考真值；2048² 多图层合成从秒级降到毫秒级。
 - 🧰 **完整工作流**：撤销预算（100 步/512 MB）、自动保存/崩溃恢复、工程 `.mpmask`、PNG/JPEG/PSD 导出、PS 式保存快捷键、场景保存锁定、硬件 HUD、两套可重跑自检。
 
-> 目标不是"替代 Photoshop"，而是把**蒙版绘制/迭代**这一步留在引擎里，并把 PSD 作为可交换的中间格式。PSD 中的文字/形状/智能对象会按缓存像素栅格化，调整/效果会烘焙为像素；需要无损编辑请保留原始 PSD（本插件只读原件/复制副本）。详见 [已知限制](#-已知限制与边界)。
+> 目标不是"替代 Photoshop"，而是把**蒙版绘制/迭代**这一步留在引擎里，并把 PSD 作为可交换的中间格式。PSD 中的文字/形状/智能对象会按缓存像素栅格化，调整/效果会烘焙为像素；需要无损编辑请保留原始 PSD（本插件只读原件/复制副本）。详见 [已知限制](#limitations)。
 
 ---
 
@@ -133,6 +137,8 @@ git clone https://github.com/VRChatCN-Kipfel/RealTimeMaskPainter.git
 
 **未验证 / 有边界**（详见 [VALIDATION_REPORT.md](VALIDATION_REPORT.md) 与 [PSD_CODEC_REPORT.md](PSD_CODEC_REPORT.md)）：
 
+<a id="limitations"></a>
+
 - URP/HDRP、NVIDIA/Intel、macOS/Linux、移动端未测；GPU 仅 AMD RX 6900 XT / D3D11 / Built-in 实测（异常自动回退 CPU；可用「CPU 优先」强制）。
 - 外部文件拖入依赖 Unity 的 `DragAndDrop`；Unity 以管理员运行而资源管理器非管理员时 Windows UIPI 可能阻止外部拖入——请用左栏 `添加图片…/添加 PSD…` 按钮。
 - 真实鼠标点击 utility 弹窗按钮自动化不稳定；变换手柄真实拖拽未自动化（数学/预览/确认/撤销/GPU-CPU 对照已覆盖）。
@@ -186,6 +192,8 @@ git clone https://github.com/VRChatCN-Kipfel/RealTimeMaskPainter.git
 
 **RealTimeMaskPainter** is an MIT-licensed, Editor-only Unity plugin for painting texture masks in-engine. It brings a Photoshop-style workflow to Unity: layered masks with off-canvas pixels preserved, groups, opacity and 26 blend modes; pure-C# PSD import/export (no Photoshop required at runtime); PNG/JPG/TGA/BMP import; multi-layer free transform with live preview; Bézier pen curve editing; GPU compositing with CPU fallback (max diff ≤ 1/255); a 100-step / 512 MB tile-based undo budget; `.mpmask` projects, PNG/JPEG/PSD export, autosave & crash recovery; and a always-on hardware HUD (CPU / memory / GPU / VRAM). Verified on Unity 2022.3.22f1 / Windows 10 x64 / Built-in / Linear; no third-party runtime dependencies; no GPL/AGPL. See [USER_GUIDE.md](USER_GUIDE.md), [VALIDATION_REPORT.md](VALIDATION_REPORT.md), [PSD_CODEC_REPORT.md](PSD_CODEC_REPORT.md), and [AGENTS.md](AGENTS.md) for repository rules. PSD layers are rasterized/baked as documented; keep original PSDs for lossless editing.
 
+Full English README: [README_EN.md](README_EN.md) · 日本語版: [README_JP.md](README_JP.md)
+
 <div align="center">
 
 **用代码为 Kipfel 猫猫与更多创作者搭建更好的工具 🐾**
@@ -193,3 +201,7 @@ git clone https://github.com/VRChatCN-Kipfel/RealTimeMaskPainter.git
 `MIT · Unity 2022.3 LTS+ · Editor-only · Zero runtime deps · Made with care`
 
 </div>
+
+<p align="center">
+  <b>简体中文</b> · <a href="README_EN.md">English</a> · <a href="README_JP.md">日本語</a>
+</p>

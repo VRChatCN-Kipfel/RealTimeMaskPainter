@@ -235,3 +235,16 @@
 - 敏感扫描（全仓库含 `docs/assets/`）：真实敏感命中 **0**（仅良性样例名/内部相对路径）；无代码/功能/依赖/新第三方素材；无 tag/Release 变更。
 - 提交后核对：author/committer=`TsumireNyaOfficial`；`git push` 后 `git status -sb`=`## main...origin/main`、behind/ahead=0、open issue/PR=0、无 tag/Release、工作区干净；提交信息 `docs: marketing README rewrite (USER_GUIDE + self-made assets)`。
 - 本轮结束后仓库状态：main 含 v0.12.2 全部代码 + 最新 README/USER_GUIDE/AGENTS/docs/assets；**无 tag、无 Release、无已发布包**（按主确认）；后续发布需主确认。
+
+---
+
+## 15. 多语言 README（English / 日本語）与互跳转（2026-12-19 23:30 +08:00）
+
+- **内容**：按主追加要求，新增 `README_EN.md` 与 `README_JP.md`（完整营销版 README，与 `README.md` 同结构：banner、徽章、为什么、核心能力表、3 张截图、3 步开始、快捷键、质量/验证与“不吹不黑”限制、适合谁、技术一览、贡献/仓库规范、许可与致谢；各语言按其自然表达重写，非机械逐字翻译）。
+- **互跳转入口**：`README.md`、`README_EN.md`、`README_JP.md` 顶部 H1 下与页面底部均有语言切换（简体中文 ↔ English ↔ 日本語）；`USER_GUIDE.md` 顶部加入三语主页链接；`docs/assets/README.md` 注明三语共用素材。全部使用相对路径（`README.md`/`README_EN.md`/`README_JP.md`），不依赖外链即可互跳。
+- **页内锚点修正**：`README.md` 原 `[已知限制](#-已知限制与边界)` 指向不存在的标题锚点；在“未验证 / 有边界”前加入 `<a id="limitations"></a>`，三语 README 统一使用 `#limitations`，链接有效。
+- **内容一致性**：三语版本均覆盖 v0.12.2、相同功能/验证数字（23+6 自检、7 实 PSD 样例 mean 0.00–1.10/255、GPU max≤1、22–138× 等）、相同限制与许可/商标/社区声明、相同安装方式（源码安装；无失效 Release 链接）、相同贡献规则（每轮验证 git 变更+远端状态；提交可按需；打 tag/Release 需主确认）。English/Japanese README 说明 `USER_GUIDE.md` 及编辑器 UI 当前为中文，菜单路径保留中文原文并附译文。
+- **素材**：复用 `docs/assets/banner.svg` 与 3 张自绘合成测试图（无新增图片/SVG、无第三方/用户素材、无真实样例/本机路径）；仅修改 README/文档，无代码/依赖/功能变更。
+- **规范同步**：`AGENTS.md` 结构加入 `README_EN.md`/`README_JP.md` 并在 §4.5 要求三语互跳与内容同步；`PUBLISHING_CHECKLIST.md` 结构 + 检查项同步；`docs/assets/README.md`/`USER_GUIDE.md` 更新。
+- **验证（提交推送后）**：本地相对链接/显式锚点/三语互跳检查全部通过；全仓库（含三语 README）敏感扫描真实命中 **0**；无 tag/Release 变更（当前仍为空，按主确认）；提交 author/committer=`TsumireNyaOfficial`；`git status -sb`=`## main...origin/main`、behind/ahead=0、open issue/PR=0、工作区干净；仓库仍 public/main/MIT。
+- **待主确认**：发布含三语 README 的 Release / 新 tag 仍需仓库主人确认（当前无 Release）；`v0.12.2` 代码未变。

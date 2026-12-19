@@ -49,6 +49,8 @@ git tag -l
 .
 ├─ AGENTS.md                      # 本文件（仓库规范）
 ├─ README.md                      # 项目主页/营销速览（亮点、截图、3 步开始、质量、贡献、许可）
+├─ README_EN.md                   # English README（与 README.md/README_JP.md 顶部+底部互跳；内容同步）
+├─ README_JP.md                   # 日本語 README（与 README.md/README_EN.md 顶部+底部互跳；内容同步）
 ├─ USER_GUIDE.md                  # 详细使用指南（原 README 全文；操作/格式/快捷键/限制/合规）
 ├─ CHANGELOG.md                   # 版本变更（顶部为最新版本）
 ├─ VALIDATION_REPORT.md           # 验证报告（自检/样例/真实输入/GPU/限制）
@@ -108,7 +110,7 @@ git tag -l
    - 必跑生产自检两套：`实时蒙版绘制/自检（不改材质）`（23 项）与 `实时蒙版绘制/自检 v0.12（PSD/GPU/HUD/混合）`（6 项）。
    - 涉及变换/图层/图片/钢笔/PSD/GPU/撤销/自动保存/保存导出/场景锁/HUD 的改动，补对应探针/回归（开发期探针需在交付前清理）；至少真实验证键盘（`Ctrl+S`/`Ctrl+Shift+S`/`Ctrl+Alt+S`/`Alt+Z`）、真实鼠标绘画/撤销、`PS 2023` 导出打开（若涉及 PSD）。
    - 测试必须清理测试残留（`Assets/MaskPainter/`、`MaskPainterProjects/`、`MaskPainter.v012.*` 测试项、临时菜单脚本、`MaskPainterDev/`），不改场景/材质；结束时重新编译/刷新 0 error。
-5. **文档同步**：`README.md`（功能/快捷键/限制）、`CHANGELOG.md`（顶部新增版本）、`VALIDATION_REPORT.md`（测试证据与未验证项）、`OPTIMIZATION_ROUNDS.md`、`PSD_CODEC_REPORT.md`（如涉 PSD）、`LICENSE_AUDIT.md`（增量复核 + 交付校验/哈希）、`AGENTS.md`（如规范变更）。真实样例名/内部路径/截图政策见 §5。
+5. **文档同步**：`README.md` / `README_EN.md` / `README_JP.md`（三语互跳、内容同步：功能/快捷键/限制/许可/贡献；语言切换入口放顶部与底部；页内引用使用显式 `<a id="limitations"></a>` 锚点，如 `#limitations`）、`CHANGELOG.md`（顶部新增版本）、`VALIDATION_REPORT.md`（测试证据与未验证项）、`OPTIMIZATION_ROUNDS.md`、`PSD_CODEC_REPORT.md`（如涉 PSD）、`LICENSE_AUDIT.md`（增量复核 + 交付校验/哈希）、`AGENTS.md`（如规范变更）。真实样例名/内部路径/截图政策见 §5。
 6. **打包**（作者内部流程）：同步 `Editor/` 与文档；导出 `unitypackage`（含 `Editor/LICENSE.md`、`Editor/THIRD_PARTY_NOTICES.md` 与 `.meta`；无样例/截图/DLL/PSD）；生成公开 `zip`（`Editor/` 源码 + 公开文档 + `.gitignore` + `unitypackage`；不含 `.meta`/截图/内部证据/`SHA256SUMS.txt`）；更新 `SHA256SUMS.txt` 与 `LICENSE_AUDIT.md` 校验值；对目录/zip/unitypackage 做敏感扫描；清理测试残留。
 7. **发布（需主确认）**：先取得仓库主人对本次 tag/Release 的明确确认；获确认后执行 `git tag vX.Y.Z && git push origin vX.Y.Z`、`gh release create vX.Y.Z --title ... --notes-file ... --target main`，附 `unitypackage`、`zip`、`SHA256SUMS.txt`；核对 Release 资产 digest 与本地 SHA；Release notes 不放本机路径/凭证/真实样例文件。轻量/注释 tag 均可，但 tag 必须指向对应版本提交并与 Release 一致。未获确认时，代码可提交/推送，但不得打新 tag 或更新 Release。
 8. **提交与推送（可按需）**：提交信息用 `feat/fix/docs/chore: <摘要>`（可含中文细节）；提交前 `git status --porcelain` 复核、敏感扫描；`git push -u origin main`；推送后 §1 再验证（`origin/main` 与本地一致、tracking 正常、无 behind/ahead、issue/PR 状态已读）。**打 tag/发 Release 需另获主人确认（§1 规则 7）**。

@@ -6,6 +6,8 @@
 
 > 本文件是**详细使用指南**（原 README 全文，保留完整操作、格式、限制与合规说明）。项目亮点/快速开始见 [README.md](README.md)；仓库规范见 [AGENTS.md](AGENTS.md)；变更历史见 [CHANGELOG.md](CHANGELOG.md)。
 
+> 语言：本详细指南为简体中文；项目主页语言：[简体中文](README.md) · [English](README_EN.md) · [日本語](README_JP.md)。
+
 > 本文件是 v0.12.2 的完整说明。v0.11.2 及更早的工具细节（调色板/吸管/魔棒/快速选择/钢笔/渐变/选框等）保留在作者内部归档（不随公开包分发）。
 >
 > **开源合规**：本项目为 MIT；第三方参考仅 psd-tools / ag-psd / Paint.NET PSD Plugin（MIT，部分 BSD-3）/ PhotoCraft（MIT OR Apache-2.0）与 Adobe 公开规范，详见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)、[NOTICE](NOTICE)、[LICENSE_AUDIT.md](LICENSE_AUDIT.md)。真实 PSD/贴图/模型样例与含其内容的验证截图**不随公开包分发**；样例名仅用于说明验证覆盖。GitHub 发布请按 [PUBLISHING_CHECKLIST.md](PUBLISHING_CHECKLIST.md)。
