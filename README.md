@@ -1,342 +1,195 @@
-# 实时蒙版绘制（RealTimeMaskPainter）v0.12.2
+<div align="center">
+  <img src="docs/assets/banner.svg" alt="RealTimeMaskPainter — Unity Editor real-time mask painter" width="100%">
+</div>
 
-**Unity 编辑器 · 悬浮大画布 · 场景模型实时预览 · 快速滑动画笔连续预览 · PS 式图层/分组/混合/画布外像素 · PSD 纯 C# 导入导出 · 多图层自由变换（变换中实时预览）· 钢笔锚点拉手柄/拖段调曲线 · 撤销预算 · 自动保存 · GPU 合成 · 硬件 HUD**
+# RealTimeMaskPainter · 实时蒙版绘制
 
-开源（MIT）、Editor-only、运行时零第三方依赖。已在 **Unity 2022.3.22f1 / Windows 10 / Built-in 管线 / Linear** 环境验证；不调用 Photoshop（仅开发期用 PS 2023 做格式对照与验证）。
+> **像在 Photoshop 里一样画蒙版，像在 Unity 里一样实时看到结果。**
 
-> 本文件是 v0.12.2 的完整说明。v0.11.2 及更早的工具细节（调色板/吸管/魔棒/快速选择/钢笔/渐变/选框等）保留在作者内部归档（不随公开包分发）。
->
-> **开源合规**：本项目为 MIT；第三方参考仅 psd-tools / ag-psd / Paint.NET PSD Plugin（MIT，部分 BSD-3）/ PhotoCraft（MIT OR Apache-2.0）与 Adobe 公开规范，详见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)、[NOTICE](NOTICE)、[LICENSE_AUDIT.md](LICENSE_AUDIT.md)。真实 PSD/贴图/模型样例与含其内容的验证截图**不随公开包分发**；样例名仅用于说明验证覆盖。GitHub 发布请按 [PUBLISHING_CHECKLIST.md](PUBLISHING_CHECKLIST.md)。
->
-> **仓库规范**：每轮操作前必须验证当前 git 变更与远端状态（issue/PR/落后/ahead/Release）与结构、开发、验证、许可与发布红线；提交可按需进行，**打 tag / 创建或更新 Release 须先取得仓库所有者确认**；详见 [AGENTS.md](AGENTS.md)（根目录与 Release zip 均包含）。
+**一个为 VRChat / 角色 / 贴图创作者与 Unity 工具开发者打造的 Editor-only 插件**：直接在 Unity 编辑器里画蒙版、管理 PS 式图层、做自由变换与钢笔曲线，边画边看场景模型实时效果，并可与 PSD 双向互通。**MIT 开源 · 零第三方运行时依赖 · 不改原贴图/原材质 · 不调用 Photoshop。**
 
----
+![License](https://img.shields.io/badge/license-MIT-22c55e.svg)
+![Unity](https://img.shields.io/badge/Unity-2022.3%20LTS%2B-111827.svg?logo=unity&logoColor=white)
+![Platform](https://img.shields.io/badge/platform-Windows%2010%20x64-0ea5e9.svg)
+![Editor-only](https://img.shields.io/badge/Editor--only-yes-8b5cf6.svg)
+![Runtime deps](https://img.shields.io/badge/runtime%20deps-0-ffb86b.svg)
+![Version](https://img.shields.io/badge/version-v0.12.2-7c5cff.svg)
+![GitHub](https://img.shields.io/badge/GitHub-VRChatCN--Kipfel%2FRealTimeMaskPainter-181717.svg?logo=github&logoColor=white)
 
-## 0. v0.12.2 修复与优化（相对 v0.12.1）
-
-> 画笔卡顿/间断优化 + 钢笔拖拽调曲线 + 选贴图底图修复；`.mpmask`/PSD 格式与设置键不变，可直接覆盖升级。
-
-1. **快速滑动画笔不再卡顿/间断**：
-   - **连续性**：`PaintUV` 取消 `跳跃 > 半径×6` 时只落单点的旧截断，任意长度跳跃都按步距 `半径×0.2` 连续插值（上限 4096 步）；快速滑动不再漏段，大跳跃的中间段只产生一次性耗时（半径 24、跳 1600px 约 47ms，常规 100–400px 约 3–12ms）。
-   - **每事件耗时**：画笔拖动期间，画布预览与实时预览改为**脏区增量**——只重算笔段包围盒对应的预览像素（CPU 区间重算 + `SetPixels32(x,y,w,h)` 小区域上传），不再每个鼠标事件做整张 768² GPU 合成 + 整层 2048² 贴图上传；松手后约 40ms 做一次全量 GPU 刷新恢复精确一致。
-   - **画笔内核**：径向 alpha 预计算查表（按半径/硬度/强度缓存）替代逐像素 `sqrt + smoothstep`；透明底落笔/同色不透明/满覆盖/橡皮擦满擦走快路径；内联 source-over 与原公式一致（自检 `BrushSelectionClip` 仍精确通过）。
-   - **实测（用户 2048² 文档副本、2 图层、选区 14643 像素、实时预览开）**：单事件平均 **48.4ms → 3.7ms**（约 13×，p95 65.1 → 5.2ms）；无选区快速笔划 49.0ms → 4.5ms；最坏情况（每事件强制实时刷新）38.4ms → 6.3ms；真实鼠标 6 步快速横滑：旧版 2 个点、中间 1517px 空白 → 新版 **1570px 连续笔迹、0 断点**。
-   - **GPU 预览精度顺带修复**：`MaskPainterCompose.shader` 输出像素→画布像素改用整数精确公式，与 CPU 完全一致（此前 2048→768 预览约有 8 万像素采样偏 1 格；修复后 GPU vs CPU max=1）；增量预览与全量 GPU 预览 max=1。
-2. **钢笔：拖动锚点/重合点拉手柄调曲线 + 直接拖段弯曲线**：
-   - 普通**拖动锚点/首尾重合点** = 拉出/调整对称方向手柄（弯曲进入/离开该锚点的曲线，包括**闭合最后一段**）；`Ctrl+拖动` 锚点 = 移动锚点位置；`Alt+点击` 锚点 = 收回出方向手柄；`Alt+拖手柄` = 只调该侧。
-   - 直接**拖动闭合路径的任意段（含最后一段）** = 平移该段两端控制点弯曲曲线；直线段拖动会自动拉出平滑曲线；不会像旧版那样误新增锚点/开始新路径；`Esc` 可取消本次拖动。
-   - 首尾锚点重合时命中优先最后锚点：拖动重合点即可拉出最后锚点手柄形成闭合曲线；`Ctrl+拖动` 重合点可移动最后锚点。
-   - 实测：真实鼠标拖最后锚点拉手柄；真实鼠标拖最后一段中点（锚点不动、手柄改变、撤销 +1、未新增锚点）；真实鼠标在首尾重合点拖动生成闭合回环曲线；探针 13 项 + 底图 3 项全 PASS。
-3. **选择贴图即以所选贴图为底图**：
-   - 修复：当前文档底图被“设为底图/载入工程/PSD”替换为其它图片后，再点贴图列表中的同一贴图不生效（旧版直接提前返回）；现在会强制以所选贴图重建底图并保留图层，标记未保存。
-   - 修复：切换贴图/恢复会话缓存时，底图缓存强制按所选贴图重读（`ForceBaseFromSelectedTexture` + `EnsureBasePixels` 校验 `_baseSource/_basePixelsFor`），确保任何情况下画布底图 = 所选贴图；A→B→A 切换、编辑后切回均验证 `diff=0`。
-   - 说明：选贴图后默认“图层 1”仍为空白透明层（底图独立于图层，便于绘制蒙版/选区/导出黑白蒙版）；所选贴图显示为底图，不改变该设计。`添加图片…` 仍按 v0.12.1 作为当前选中图层底图；`设为底图…` 仍为全局底图/新工程。
-
-**验证**：`V0122PerfProbe`（用户文档副本基线/优化后对比 + 连续性 6 档跳跃）、`V0122VerifyProbe`（增量预览 vs 全量 GPU/CPU，4 显示模式 + 选区 + 实时预览）、`V0122Pen2Probe`（钢笔 13 项 + 底图 3 项）；真实鼠标：快速横滑画笔（连续无断点）、拖钢笔锚点/最后一段/重合点、点贴图列表切图（底图 diff=0）；生产自检 23+6 项保持 PASS。详见 [VALIDATION_REPORT.md](VALIDATION_REPORT.md)。
+**[详细使用指南](USER_GUIDE.md) · [更新日志](CHANGELOG.md) · [验证报告](VALIDATION_REPORT.md) · [PSD 互通报告](PSD_CODEC_REPORT.md) · [仓库规范](AGENTS.md) · [许可审核](LICENSE_AUDIT.md)**
 
 ---
 
-## 0.1 v0.12.1 修复（相对 v0.12.0）
+## ✨ 为什么值得一试
 
-> 四项交互/渲染修复；`.mpmask`/PSD 格式与设置键不变，可直接覆盖升级（保留 v0.12.0 工程/设置）。
+**在 PS 里画蒙版 → 导出 PNG → 切回 Unity → 看模型效果 → 不对再回 PS** ——这是很多 VRChat 衣服、贴图、模型创作者熟悉的循环。
 
-1. **变换过程中实时渲染**：拖动缩放/旋转/移动时，画布合成预览与**场景模型实时预览**立即跟随（约 30ms 节流；松手/确认强制刷新）。GPU 在 LAYER 合成 pass 中按统一变换对源层做逆变换 4-tap 预乘双线性采样（与确认重采样同公式），CPU 回退同样支持；变换中的图层参与其它图层/底图/混合/透明度合成，不再只是画布上的贴图叠加。GPU 与 CPU 预览逐像素一致（实测 max=0）；场景 realtime 贴图在拖动期间变化（实测 13,222 像素变化）。
-2. **图片作为选中图层底图（只调整选中层）**：已有文档时 `添加图片…`/拖入图片不再无条件新建图层，而是载入当前选中像素图层：空层→图片按原尺寸居中作为该层图像；已有内容→图片铺在该层原内容**下方**（原内容保留在上层）；其它图层完全不动。载入后自动进入自由变换：`Esc` 恢复导入前、`Enter` 应用；确认后 `Alt+Z` **一步撤销**回导入前。多选时只作用于“当前图层”（活动层），其它已选层不动；选中分组/无像素层时回退为在分组内/当前插入位置新建图层。`载入已有蒙版/图片` 同样只作用于当前选中像素层（其它层不动，可撤销）。`设为底图…` 仍为全局底图/新工程语义。
-3. **多图层/分组同时自由变换**：`Ctrl+T`/工具栏 `自由变换` 作用于当前选中的全部像素层；选中分组时递归展开组内全部像素子层。统一包围盒缩放/旋转/移动，各层按同一变换独立重采样，**未选中图层/分组外图层完全不动**（选中项全为空层/空分组时拒绝变换，不会把未选中的活动层卷入）；一次确认生成一个撤销步骤；`Esc` 取消全部。图片导入进入变换仍只作用于目标层。
-4. **钢笔闭合后最后一个/重合锚点可拖动**：命中测试改为顶层语义（当前路径 > 后画路径；锚点 > 手柄；重合时最后/较高索引锚点优先），闭合路径的最后一个锚点与首锚点重合时点击/拖动命中最后锚点；点击起点闭合时若最后锚点与起点重合，可保持按下直接拖出最后锚点（不移动则不产生改动）。闭合后任意锚点/手柄可继续编辑（撤销/重绘正常）；工具提示同步更新。
+RealTimeMaskPainter 把这个循环搬进了 Unity 编辑器：
 
-**顺带改进**：变换中 `Ctrl+S`/保存/另存/导出会先提交进行中的变换再写盘（与 PS 一致；保存失败则中止 IO）；切换文档/清空/切换贴图时清理变换状态，避免残留；图片/载入/变换工具提示更新。**验证**：v0.12.1 开发探针 26 项全 PASS（含多选/分组变换、旋转缩放、一步撤销/取消、图片入空层/非空层、多选只作用活动层、`LoadMaskCopy`、保存中变换、GPU/CPU 预览与场景实时预览、钢笔闭合/重合/闭合手势拖动）+ 附加边界探针 3 项 PASS（空分组不卷入 active、active 与选中不同只按选中变换）；真实鼠标验证闭合后最后锚点可拖动；v0.12.0 生产自检（23+6 项）保持 PASS。详见 [VALIDATION_REPORT.md](VALIDATION_REPORT.md)。
+- 🎯 **所画即所见**：在插件画布里画，场景模型（Scene 视图）同步实时渲染；支持 `原图 + 彩色叠加 / 仅黑白蒙版 / 原图 + 半透明叠加`，不改原材质/原贴图。
+- 🧱 **不只是单层蒙版**：PS 式图层、分组、不透明度、26 种混合模式、**画布外像素保留不裁切**，以及多图层/分组同时自由变换。
+- 🔄 **PSD 双向互通**：纯 C# 编解码（不调用 Photoshop）；导入分组/隐藏/剪贴/调整/效果/文字缓存/智能对象缓存/蒙版，导出像素层+组+隐藏层+合并图+底图标记，并可回导验证。
+- ⚡ **为 2K/4K 贴图设计**：GPU 合成（GPU 优先 / 自动 / CPU 优先，自动回退）+ CPU 参考真值；2048² 多图层合成从秒级降到毫秒级。
+- 🧰 **完整工作流**：撤销预算（100 步/512 MB）、自动保存/崩溃恢复、工程 `.mpmask`、PNG/JPEG/PSD 导出、PS 式保存快捷键、场景保存锁定、硬件 HUD、两套可重跑自检。
+
+> 目标不是"替代 Photoshop"，而是把**蒙版绘制/迭代**这一步留在引擎里，并把 PSD 作为可交换的中间格式。PSD 中的文字/形状/智能对象会按缓存像素栅格化，调整/效果会烘焙为像素；需要无损编辑请保留原始 PSD（本插件只读原件/复制副本）。详见 [已知限制](#-已知限制与边界)。
 
 ---
 
-## 1. v0.12.2 主要能力
+## 🚀 核心能力
 
-| 模块 | 内容 |
+| 能力 | 你能得到什么 |
 |---|---|
-| **PS 式画布/图层** | 每层可独立边界；画布外像素**保留不裁切**（与 PS 一致）；画布预览对画布外区域压暗显示；导出 PNG/JPEG 只取画布内（PS 合并图同理）。底图（原图）与场景贴图解耦，可来自场景贴图、导入图片或 PSD 底图。 |
-| **画笔 / 橡皮擦** | 软/硬圆笔、彩色/半透明 source-over、橡皮擦 alpha 擦除、选区裁剪、强度/大小；**快速滑动连续插值（任意跳跃不断点）**；拖动期间脏区增量预览（画布+场景实时预览），松手后全量 GPU 精确刷新；径向 alpha 查表 + 快速路径；`Alt+左键` 临时吸色。 |
-| **图层/分组** | 多图层、分组/解组、拖拽排序、重命名、显隐、不透明度、20 种分离混合 + 6 种非分离混合（色相/饱和度/颜色/明度/较暗颜色/较亮颜色）；图层缩略图含画布外内容；复制/删除（不提供合并图层）。 |
-| **图片/PSD 导入** | 拖入窗口 / `添加图片…` / `添加 PSD…` / `设为底图…`；PNG/JPG（Unity 解码）、TGA/BMP（纯 C#）；**已有文档导入图片→当前选中图层底图（可自由变换，其他层不动）**；**点贴图列表选择贴图→底图强制=所选贴图（保留图层）**；PSD 由内置纯 C# 编解码器解析；导入前弹确认窗（底图规则、强制栅格化清单、警告）；复制到工程并按 SHA-256 去重。 |
-| **PSD 导出** | 当前文档导出为 PSD（8-bit RGB/RGBA、组、隐藏层、负/超画布 bounds、RLE、合并合成图、底图标记 `0x4D50`）；不合并图层；`Ctrl+S` 对 PSD 当前文件直接回写（原子写 + `.bak`，不改原 PSD 副本）。 |
-| **自由变换** | 导入图片新层/选中层自动进入变换；`Ctrl+T`/工具栏 `自由变换` 变换**当前选中的全部像素层/分组**（统一包围盒）：四角/边缩放（Shift 等比）、框外旋转（Shift 15°）、框内移动、`−90°/+90°/重置/确认/取消`、`Enter/Esc`；**拖动中画布与场景实时预览**（GPU 变换感知合成 / CPU 回退）；确认时各层独立双线性重采样（alpha 预乘，可产生画布外像素）；一步撤销/取消；变换中保存先提交。 |
-| **钢笔（贝塞尔）** | 角点/平滑点、方向手柄、Alt 收手柄/单侧手柄、自动吸附闭合、多路径合并转选区；**拖动锚点/重合点=拉出或调整对称手柄（弯曲相邻段，含最后一段）；Ctrl+拖动=移动锚点；直接拖路径段=弯曲该段；闭合后任意锚点/手柄可继续编辑（重合优先最后/顶层锚点）**；Esc 取消/Alt+Z 撤销。 |
-| **保存/导出** | `.mpmask` 工程（图层/底图/组/选区/显示/当前层/关联贴图 GUID/设置，Deflate + SHA-256 校验、原子写、`.bak`）；PSD；PNG（黑白蒙版/彩色图层/可见合成/当前图层）；JPEG（可见合成/原图/黑白蒙版/当前图层，质量可调）；`另存为`/`导出副本`/`导出到电脑（Downloads）`；默认格式、覆盖确认、记住目录、内联反馈。 |
-| **撤销** | 64×64 分块写时复制（tile），默认 **100 步 / 512 MB**；整层填充/变换用整层快照；选区操作只捕获选区 bbox；超预算自动淘汰最旧并提示；≥75% 黄条、≥95% 红条 + `清理旧撤销`；`Alt+Z`（窗口内与菜单 `撤销 Alt+Z`）撤销；工具栏显示 `撤销 ×N/max`。**无重做**（避免与 Unity 自身 Ctrl+Z 冲突；如需重做请用副本/另存）。 |
-| **自动保存/恢复** | 默认 **10 分钟**（空闲才写，0=关闭）；当前 `.mpmask` 原子更新并保留 `.bak`；PSD 或未保存文档只写恢复点（**不动 PSD 原文件**）；恢复点存于 `MaskPainterProjects/Autosave/`；下次打开底部内联提示 `恢复/忽略`；关窗/崩溃/重载兜底。 |
-| **设置窗** | 默认保存格式、自动保存间隔、锁定场景保存、覆盖已有文件确认、撤销步数/内存上限、GPU 优先级、HUD 开关、导入复制/去重与栅格化提示、重置默认、路径说明。EditorPrefs 前缀 `MaskPainter.v012.`。 |
-| **锁定场景保存** | 默认关闭。开启后插件打开期间 `Ctrl+S / Ctrl+Shift+S` 不再保存 Unity 场景（插件窗口内 `Ctrl+S` 只保存插件文件）。原理：临时切换可写快捷键配置并在其中清空 File→Save/Save As；关闭窗口/关闭选项/重载/退出自动恢复，原配置与自定义快捷键不被修改。**仅禁用快捷键**：File 菜单点击、其它脚本/自动保存无法阻止（界面如实说明）。 |
-| **GPU 合成** | 自写隐藏 shader（`Hidden/MaskPainterCompose`，Built-in；线性半浮点中间 RT）：画布预览、实时预览、可见合成/导出、PSD 合并合成图、自由变换重采样走 GPU；**LAYER pass 支持变换中图层的逆变换双线性采样（变换实时预览）**；合成数学与 CPU 参考同公式（W3C/PS 公式、预乘累加）。设置：`GPU 优先（默认）/自动/CPU 优先`；不支持的非分离混合、超大显存占用（>2 GB 图层贴图）、GPU 不可用/异常自动回退 CPU，结果一致。 |
-| **硬件 HUD** | 画布右下角常驻小条（1 秒刷新，不点击、不挡操作）：`CPU 10% · 内存 1.3 GB · GPU 8% / 显存 1.2 GB`；CPU/内存来自进程与系统计数，GPU/显存来自 Windows PDH（D3D 3D+High Priority 3D；不可用显示 `—`）；可在设置关闭。 |
-| **自检** | `实时蒙版绘制/自检（不改材质）`（旧 23 项）+ `实时蒙版绘制/自检 v0.12（PSD/GPU/HUD/混合）`（6 项）。 |
+| **PS 式图层系统** | 多图层、分组/解组、拖拽排序、显隐、不透明度、20 种分离混合 + 6 种非分离混合（色相/饱和度/颜色/明度/较暗颜色/较亮颜色）；画布外像素**保留不裁切**并压暗显示。 |
+| **PSD 导入 / 导出** | 8-bit RGB/RGBA/灰度 PSD；组、隐藏层、剪贴、不透明度、混合键、蒙版；文字/形状/智能对象用缓存像素栅格化；调整/填充/效果按影响范围烘焙；导出不合并图层，带组、隐藏层、负/超画布 bounds、RLE、合并合成图与 `0x4D50` 底图标记。 |
+| **图片导入** | PNG/JPG（Unity 解码）+ TGA/BMP（纯 C#）；拖入/添加/设为底图；复制到工程并按 SHA-256 去重；空文档→图片作底图新工程；已有文档→图片作用于选中图层。 |
+| **自由变换** | 四角/边缩放（Shift 等比）、框外旋转（Shift 15°）、框内移动、`−90°/+90°/重置`；多图层/分组统一变换；**变换过程中画布与场景实时预览**；确认时半浮点 GPU 或 CPU 双线性重采样（alpha 预乘）。 |
+| **钢笔曲线** | 贝塞尔锚点/手柄；闭合后仍可拖动最后/重合锚点；拖动锚点/重合点拉对称手柄；拖动闭合路径任意段直接弯曲线；`Ctrl` 移动锚点、`Alt` 单侧/收回手柄、`Esc` 取消；一步撤销。 |
+| **GPU 合成** | 自写 `Hidden/MaskPainterCompose`（Built-in，半浮点中间 RT、整数像素映射），覆盖画布预览、实时预览、导出、PSD 合并图与变换重采样；与 CPU 参考 **max ≤ 1**（预览/导出/变换）；1–8 层加速约 **22–138×**；不支持混合/超预算/异常自动回退 CPU。 |
+| **撤销预算** | 64×64 分块写时复制（tile）；默认 **100 步 / 512 MB**；超限自动淘汰最旧；≥75%/≥95% 警告条 + `清理旧撤销`；`Alt+Z` 撤销（`Ctrl+Z` 留给 Unity 场景撤销）。 |
+| **保存 / 自动保存** | `.mpmask`（MPK1 + Deflate + SHA-256、原子写 + `.bak`）；`Ctrl+S` 覆盖当前、`Ctrl+Alt+S`/`Ctrl+Shift+S` 另存为；默认 10 分钟空闲自动保存；PSD/未保存仅写恢复点（**不动原 PSD**）；下次打开底部 `恢复/忽略`。 |
+| **导出与交付** | 工程 `.mpmask`、PSD、PNG（黑白蒙版/彩色图层/含底图合成/当前图层）、JPEG（4 内容 + 质量）；`导出到电脑…` 默认 Downloads；覆盖确认、默认路径、记住目录、内联反馈。 |
+| **实时预览 + 硬件 HUD** | 场景模型材质副本实时预览（关闭/保存/切图自动恢复）；画布右下角常驻 `CPU · 内存 · GPU · 显存`（1 秒采样、不点击、可关闭；Windows PDH，失败显示 `—`）。 |
+| **工程质量** | 两套生产自检（旧 23 项 + v0.12 6 项）；真实 PSD 样例/PS 2023 打开/回导验证、GPU↔CPU 对照与基准；[验证报告](VALIDATION_REPORT.md) 与 [许可审核](LICENSE_AUDIT.md) 公开可查。 |
 
 ---
 
-## 2. 安装 / 升级
+## 🖼️ 界面速览
 
-1. 关闭旧的「实时蒙版绘制」窗口（如打开）。
-2. 任选其一：
-   - 导入 `RealTimeMaskPainter_v0.12.2.unitypackage`；或
-   - 将 `Editor/` 整个目录复制到 `Assets/Editor/RealTimeMaskPainter/`。
-3. 等待 Unity 编译完成，菜单 `实时蒙版绘制/打开面板`。
-4. 需要 Unity 2022.3 LTS 或更新（验证环境 2022.3.22f1）。Built-in 管线验证通过；URP/HDRP 未在本机验证（GPU 合成使用 `Graphics.Blit` 临时 RT，如遇 SRP 异常会自动回退 CPU，可用「CPU 优先」强制）。
-5. **依赖**：无第三方运行时库；`Editor/Psd/*.cs` 纯 `System.*`；GPU 需要 Shader Model 3.0+ 与可写渲染目标；HUD 的 GPU 部分依赖 Windows PDH 计数器（其它平台自动 N/A）。
+> 以下截图使用**本项目自绘合成测试图案**（条纹/圆环/渐变/色带），不含任何用户/第三方美术、真实 PSD 样例或本机信息；素材来源与校验见 [docs/assets/README.md](docs/assets/README.md)。
 
-**升级注意**
-- v0.12 使用新的工程格式（`.mpmask`，`MPK1`）；v0.11.x 保存的是 PNG 蒙版（`Assets/MaskPainter/Masks` 等）。旧 PNG 可用「载入已有蒙版/图片」或 `设为底图…`/拖入继续使用，不会自动迁移图层工程。
-- 设置键使用新前缀 `MaskPainter.v012.`，首次启动恢复默认（撤销 100 步/512 MB、自动保存 10 分钟、GPU 优先、HUD 开、覆盖确认开、锁定场景保存关）。
+### 多图层 / 分组自由变换 · 实时预览
+
+![多图层自由变换与实时预览](docs/assets/transform-preview.png)
+
+*选中多个图层/分组后 `Ctrl+T`：统一包围盒、实时变换预览，画布外内容压暗保留；右侧图层可拖动排序/分组。*
+
+### 图片作为选中图层底图
+
+![图片作为选中图层底图](docs/assets/image-layer.png)
+
+*给选中图层换图/加图：空层直接成为图像；已有内容时图片铺在下方、原内容保留在上层；仅该层变化，其它图层不动。*
+
+### 钢笔闭合锚点 · 拖拽调曲线
+
+![钢笔曲线编辑](docs/assets/pen-curve.png)
+
+*闭合后仍可编辑任意锚点/手柄；拖动锚点或重合点拉出对称手柄，拖动段弯曲线；撤销/取消完整。*
 
 ---
 
-## 3. 界面与操作
+## ⚡ 三步开始
 
-- **左侧**：标题/状态、贴图列表、`图片/PSD`（`添加图片…`/`设为底图…`/`添加 PSD…`，也可拖入窗口）、`载入已有蒙版/图片`、实时预览、选区、工具选项、底部固定 `保存/导出`。
-- **中间**：画布（原图底图 + 图层合成）；顶部工具条（当前工具选项、`UV网格`、`适应窗口`/缩放、撤销步数、`自由变换`、填充/取消选区等）。`空格`/中键平移，滚轮缩放，`Ctrl+0` 适应，`Ctrl+1` 100%，缩放 2%–6400%。画布外图层内容以压暗 pasteboard 显示并保留。
-- **右侧**：颜色（HSV 色域/色相条/hex/前景背景/交换/默认/色板）与图层（`+图层`、`+分组`、上移/下移、删除、解组、复制、名称、不透明度、混合模式、显隐；拖拽排序/拖到组内）。
-- **底部保存区**：`保存`、`另存为`、`导出…`、`打开…`、`新建`、`设置`；保存状态/上次保存/自动保存时间/当前文件/场景锁状态/恢复提示。
-- **右下角 HUD**：硬件状态；可在设置关闭。
+**环境**：Unity **2022.3 LTS+**（已验证 2022.3.22f1）、Windows 10 x64、Built-in 渲染管线 + Linear；Editor-only，不进运行时包。
 
-### 常用快捷键
+```bash
+git clone https://github.com/VRChatCN-Kipfel/RealTimeMaskPainter.git
+# 或 GitHub 页面 Code → Download ZIP
+```
+
+1. **安装**：把仓库的 `Editor/` 整个目录复制到你的 Unity 工程 `Assets/Editor/RealTimeMaskPainter/`（仓库已含 `.meta`，便于升级）；若从维护者处获得 `RealTimeMaskPainter_vX.Y.Z.unitypackage`，也可直接导入。
+2. **打开**：菜单 `实时蒙版绘制/打开面板`。
+3. **开始画**：左侧选贴图（或 `新建空白文档` / `添加图片…` / `添加 PSD…`）→ 中间画布绘制 → 右侧图层/颜色/混合；底部固定 `保存/导出`；底部右侧常驻硬件 HUD。
+
+**先跑自检**（不改材质/场景）：
+
+- `实时蒙版绘制/自检（不改材质）` — 旧 23 项（画笔/颜色/线段/图层/保存/魔棒/选区/钢笔/填充/AA/清理）。
+- `实时蒙版绘制/自检 v0.12（PSD/GPU/HUD/混合）` — 6 项（默认参数、26 混合键、PSD 往返、GPU 合成/变换 vs CPU、HUD）。
+
+> 维护者发布 `unitypackage`/`zip` Release 前，以源码安装为准；发布/打包需按 [AGENTS.md](AGENTS.md) 取得仓库主人确认。
+
+---
+
+## ⌨️ 常用快捷键
 
 | 操作 | 快捷键 |
 |---|---|
 | 保存当前文件（无当前文件时按默认格式/另存为） | `Ctrl+S` |
-| 另存为（工程/PSD/PNG/JPEG） | `Ctrl+Alt+S`、`Ctrl+Shift+S` |
+| 另存为（工程 / PSD / PNG / JPEG） | `Ctrl+Alt+S`、`Ctrl+Shift+S` |
 | 打开工程 | `Ctrl+O` |
-| 撤销（插件撤销栈；无重做） | `Alt+Z`（或菜单 `实时蒙版绘制/撤销`、工具栏撤销按钮）；`Ctrl+Z` 是 Unity 场景撤销，不用于插件 |
-| 自由变换 | `Ctrl+T`；`Enter` 确认、`Esc` 取消 |
+| 撤销（插件撤销栈；无重做） | `Alt+Z` 或菜单 `实时蒙版绘制/撤销`；`Ctrl+Z` 是 Unity 场景撤销 |
+| 自由变换 / 确认 / 取消 | `Ctrl+T`；`Enter` 确认、`Esc` 取消（`Ctrl+Enter` 钢笔路径转选区） |
 | 适应窗口 / 100% | `Ctrl+0` / `Ctrl+1` |
-| 平移 | `空格+左键` 或中键拖动 |
-| 工具 | 画笔 `B`、橡皮 `E`、快速选择 `Q`、套索 `L`、选框 `M`、魔棒 `W`、钢笔 `P`、渐变 `G`、吸管 `I`；UV 网格 `U`；`[`/`]` 笔刷大小；`-`/`+` 缩放 |
-| 复制图层/分组 | `Ctrl+J` |
-| 前景/背景交换 | `X`；恢复默认 `D` |
-| 新建/加选/减选/取消选区 | 见工具选项与旧版说明 |
+| 平移 / 缩放 | `空格+左键` 或中键拖动；滚轮；`-`/`=` |
+| 工具 | 画笔 `B`、橡皮 `E`、快速选择 `Q`、套索 `L`、选框 `M`、魔棒 `W`、钢笔 `P`、渐变 `G`、吸管 `I`；`U` UV 网格 |
+| 笔刷大小 / 复制图层 / 颜色 | `[` `]`；`Ctrl+J`；`X` 前景背景交换、`D` 默认 |
 
-> 文本框编辑（图层名/文件名等）时不会抢工具快捷键。锁定场景保存开启时，插件窗口内 `Ctrl+S` 仍只保存插件文件。
+完整操作、图层/选区/魔棒/快速选择/钢笔/渐变/吸管/调色板/保存与自动保存细节见 **[USER_GUIDE.md](USER_GUIDE.md)**。
 
 ---
 
-## 4. 文件格式与路径
+## 🧪 质量、验证与"不吹不黑"
 
-- **工程 `.mpmask`（MPK1）**：JSON manifest + Deflate 分段（base → 层先序 → 选区）+ 尾部 SHA-256；原子写 + `.bak`；保存底图来源、目标贴图 GUID（用于重连场景贴图）、当前层、显示模式、颜色、选区、图层完整属性/像素（含画布外）。
-- **PSD**：内置纯 C# 编解码（见 [PSD_CODEC_REPORT.md](PSD_CODEC_REPORT.md)）。导入：8-bit RGB/灰度（转 RGBA）、RGB 8-bit；组、隐藏层、剪贴、不透明度、混合键、调整层/填充层/效果按影响范围烘焙成像素；文字/形状/智能对象用缓存像素栅格化；不合并；底图标记 `0x4D50`（"MP"）记录应用与底图层 id。导出：像素层 + 组（隐藏层可保留/不保留）；调整/效果已烘焙进像素；不写文字/形状/调整/蒙版/效果；合并合成图；底图标记。**PS 重新保存会丢 `0x4D50`**，再导入按“外部 PSD 默认最底层作底图”规则处理。
-- **默认路径**
-  - 工程：`<工程根>/MaskPainterProjects/`；自动保存/恢复点：`MaskPainterProjects/Autosave/autosave_<hash>_<name>.mpmask`
-  - 图片副本：`Assets/MaskPainter/Images/`；PSD 副本：`Assets/MaskPainter/PSD/`（内容哈希去重，同名不同内容 `_1`）
-  - 导出：`Assets/MaskPainter/Exports/`；`导出到电脑…` 默认系统 `Downloads`；可记住上次目录。
-- **原子写**：`.mpmask`/PSD 写入临时文件再替换，保留上一版 `.bak`；覆盖前默认询问（设置可关；`导出到电脑` 不覆盖当前文件/路径）。
+**已验证（本机 + 自动化）**
 
----
+| 项目 | 结果 |
+|---|---|
+| 生产自检 | 旧 `自检（不改材质）` **23 项 PASS**；`自检 v0.12（PSD/GPU/HUD/混合）` **6/6 PASS** |
+| 版本回归 | v0.12.2：`V0122PerfProbe` / `V0122VerifyProbe` / `V0122Pen2Probe` / `V0122BreakProbe` PASS + 真实鼠标快速横滑/拖锚点/拖段/重合点/切图验证（探针已从仓库清理） |
+| PSD 样例 | 7 个真实样例（含 4096²、124 层、54 调整、19 组）：导入重合成 vs PSD 合并图 **mean 0.00–1.10 / 255**；导出→回导 changedPixels=0；PS 2023 (24.5.0) 打开与 PS 生成调整层夹具验证通过（非全部效果逐项 PS 验证，见限制） |
+| GPU vs CPU | 画布预览 / 可见合成 / 彩色/灰度导出 / 变换重采样 **max ≤ 1**；20 种混合叠加压力用例 max ≤ 3；1–8 层加速 22–138×（RX 6900 XT / D3D11） |
+| 真实输入 | 真实鼠标绘画/撤销；真实 `Ctrl+S`/`Ctrl+Alt+S`/`Ctrl+Shift+S`/`Alt+Z`；场景保存锁定真实验证；PSD 导入确认窗/设置窗/导出窗实拍 |
+| 清理与安全 | 测试残留/探针/EditorPrefs 清理；场景未保存；用户 PSD 未动；敏感扫描真实命中 0；无 GPL/AGPL |
 
-## 5. 导入/导出行为细则
+**未验证 / 有边界**（详见 [VALIDATION_REPORT.md](VALIDATION_REPORT.md) 与 [PSD_CODEC_REPORT.md](PSD_CODEC_REPORT.md)）：
 
-- **图片导入**：空文档 → 图片作为底图新建工程（画布=图片尺寸，透明图层 1）；已有文档 → **图片作为当前选中像素图层的底图**（空层=原尺寸居中直接成为该层内容；已有内容=图片铺在下方、原内容保留在上层），自动进入自由变换，其它图层不动；多选时只作用于活动/当前图层；无可用选中像素层（如仅选中分组）→ 在该分组/当前位置新建图层；`设为底图…` → 新建工程（推荐）或替换当前底图并调整画布（保留图层，清选区/撤销）。
-- **选择贴图**：点击左侧“贴图”列表任一项 → 以该贴图为底图（保留该贴图文档的图层；若底图此前被 `设为底图…`/工程/PSD 替换或缓存不一致，则强制按所选贴图重读并标记未保存）；默认“图层 1”为空白透明层，底图独立于图层（用于绘制蒙版/选区/黑白蒙版导出）。
-- **PSD 导入**：新文档，弹窗选择底图规则：
-  - `自动（推荐）`：本工具导出的 PSD 按 `0x4D50` 标记；外部 PSD 默认最底层可见可作底图根层作底图；
-  - `全部作为图层`：不设底图（透明底图）；
-  - `最底层作底图`：忽略标记，强制最底层像素根层作底图。
-  - 弹窗列出强制栅格化/烘焙清单（`[Type]` 文字、`[Adjustment]` 调整、`[LayerEffects]` 效果、`[SmartObject]` 智能对象、`[Mask]`、`[EmptyLayer]` 等）与警告；`继续导入/取消`；失败/取消不改当前文档。
-  - 已有文档导入：全部作为图层追加到顶部（按 PSD 尺寸居中偏移），底图不变，可撤销；当前内容先确认未保存更改。
-  - 当前文件设为 `Assets/MaskPainter/PSD/` 中的副本；`Ctrl+S` 写回副本，不改原始 PSD。无副本时当前文档为未保存状态。
-- **导出内容**：黑白蒙版（可见层叠黑底亮度，不透明灰）、彩色图层（图层合成 RGBA，画布外裁切）、可见合成（底图+图层，画布尺寸，按 `opacity`）、当前图层（当前像素层 RGBA）。JPEG 用所选内容铺白底（或按内容转换），质量 30–100（默认 92）。
-- **PSD 当前文件**：`Ctrl+S` 直接回写；`另存为` 选择 PSD 后成为当前文件；选 PNG/JPEG 视为导出，不改当前文件与路径。
-- **覆盖确认**：目标已存在时按设置弹确认；`导出到电脑…` 不覆盖当前工程文件；成功/失败在弹窗与底栏内联反馈，可 `打开文件夹`。
+- URP/HDRP、NVIDIA/Intel、macOS/Linux、移动端未测；GPU 仅 AMD RX 6900 XT / D3D11 / Built-in 实测（异常自动回退 CPU；可用「CPU 优先」强制）。
+- 外部文件拖入依赖 Unity 的 `DragAndDrop`；Unity 以管理员运行而资源管理器非管理员时 Windows UIPI 可能阻止外部拖入——请用左栏 `添加图片…/添加 PSD…` 按钮。
+- 真实鼠标点击 utility 弹窗按钮自动化不稳定；变换手柄真实拖拽未自动化（数学/预览/确认/撤销/GPU-CPU 对照已覆盖）。
+- PSD 不是无损分层编辑器：文字/形状/智能对象栅格化；调整/效果近似烘焙；PatternOverlay/Bevel/Satin 等不支持；PSB/16-bit/CMYK 等拒绝；PS 重存会丢底图标记；导出仅像素层+组。
+- 无重做；撤销到保存点不自动清除"未保存"；HUD 的 GPU/显存依赖 Windows PDH（RDP/VM 显示 `—`）；自动保存未真实等待 10 分钟（强制触发验证）。
 
 ---
 
-## 6. 撤销与内存
+## 🧭 适合谁
 
-- 普通笔触/擦除：64×64 tile 写时复制；只保存改动 tile。
-- 整层填充/反相/清空/载入/变换/结构操作/PSD 追加：整层快照或轻量结构快照（含画布外像素）；多图层/分组变换在确认时生成一个包含全部受影响层的撤销状态；图片作为选中层底图的一次撤销回导入前（含载入+变换）。
-- 选区填充/反相/清空/载入：仅捕获选区 bbox 内 tile。
-- 上限：步数（10–200，默认 100）与内存（64–8192 MB，默认 512 MB）；超限自动淘汰最旧。
-- 工具栏显示 `撤销 ×N/max`；≥75% 黄色警告条、≥95% 红色警告条，含 `清理旧撤销`（保留较新一半），并在状态区显示当前估算内存。
-- 撤销到保存点不会自动清除“未保存”标记（保守策略；`Ctrl+S` 后清除）。
-- 目前不提供图层混合/调色历史（画布外变换、选区、图层结构支持撤销；GPU 缓存随图层像素版本失效）。
+- **VRChat 服饰/贴图/模型创作者**：在 Unity 里直接画遮罩、调图层、看模型效果，减少 PS ↔ Unity 来回。
+- **Unity 美术 / 独立开发者**：需要一个 PS 式、可脚本化（MIT 源码）、不引入运行时依赖的贴图蒙版工具。
+- **PSD 工作流用户**：已有 PSD 分层素材，想在 Unity 里继续编辑/变换/合并预览；或需要把 Unity 里的图层导出成 PSD 交给美术继续处理。
+- **工具开发者/贡献者**：插件结构清晰（编辑器模块 + 纯 C# PSD codec + GPU shader + Windows HUD 采样器），可扩展、可审计。
 
 ---
 
-## 7. 自动保存 / 崩溃恢复
+## 🏗️ 技术一览
 
-- 间隔（0=关闭）可设；仅在**有未保存更改且空闲**（无鼠标/键盘/变换/拖动、窗口聚焦或可安全写）时触发；写入后重置计时；状态栏显示 `自动保存 HH:mm:ss`。
-- 当前 `.mpmask`：原子更新当前文件（保留 `.bak`），清除脏标记；不弹窗。
-- 当前 PSD / 未保存文档：只写恢复点（不碰 PSD/工程文件）；当前文档仍为脏。
-- 关窗时若仍有未保存更改：写恢复点（同样不覆盖原 PSD/工程；当前 `.mpmask` 按自动保存策略原子更新）。
-- 下次打开窗口扫描 `MaskPainterProjects/Autosave/`，在底部显示 `↺ 发现自动保存：…` + `恢复 / 忽略`；`恢复` 打开为未保存脏文档（不覆盖原文件），`忽略` 删除该恢复点；多个恢复点逐个处理。扫描会排除当前文档刚写入的恢复点。
-- 恢复点文件仍为 `.mpmask`，可手动用「打开…」打开。
-- 自动保存不会写 PSD 文件；PSD 需要用 `Ctrl+S`/按钮保存。崩溃后 `.bak` 保留上一版。
-
----
-
-## 8. 设置项
-
-| 项 | 默认 | 说明 |
-|---|---|---|
-| 默认保存格式 | 工程 `.mpmask` | `工程 / PSD / 每次询问`；`Ctrl+S` 无当前文件时使用 |
-| 自动保存间隔 | 10 分钟 | `0=关闭`；1/5/10/15/30/60 分钟或自定义 0–720 |
-| 锁定场景保存 | 关 | 见 §1；仅快捷键；状态在底栏显示；崩溃/重载自动恢复 |
-| 覆盖已有文件前确认 | 开 | 关闭后直接覆盖（不推荐） |
-| 撤销步数 / 内存上限 | 100 / 512 MB | 10–200 步；64–8192 MB |
-| GPU 优先级 | GPU 优先 | `GPU 优先 / 自动 / CPU 优先`；见 §9 |
-| 画布右下角硬件 HUD | 开 | 见 §10 |
-| 拖入图片/PSD 复制到工程 | 开 | 关闭则引用原路径（不复制/不去重）；默认开 |
-| PSD 导入前提示强制栅格化 | 开 | 关闭后仍会烘焙但不再逐条提示（弹窗仍显示清单？默认开） |
-
-设置保存到 `EditorPrefs`（前缀 `MaskPainter.v012.`）；`重置默认` 不删除工程文件/自动保存；路径说明显示默认目录。旧版 `MaskPainter.*` 设置不受影响。
+- **Editor-only C# (Unity 2022.3 LTS / C# 9 / .NET Standard 2.1)**；命名空间 `Yuwanovo.MaskPainter`（PSD：`Yuwanovo.MaskPainter.Psd`；HUD：`RealTimeMaskPainter.Hardware`）。
+- **`Editor/`**：43 个代码文件 + `Editor/LICENSE.md` + `Editor/THIRD_PARTY_NOTICES.md` + `.meta`（含 `Psd/` 11 文件、`Shaders/MaskPainterCompose.shader`、两套自检、HUD 采样器）。
+- **`Editor/Psd/`**：原创纯 C# PSD 编解码/Rasterizer/调整/效果（约 7.1k 行，零第三方运行时依赖）。
+- **GPU**：`MaskGpuCompositor` + `Hidden/MaskPainterCompose`（4 pass：BASE/LAYER/COPY/TRANSFORM；`ARGBHalf` 中间 RT + 单次量化；层贴图按 `(id,version,ref,bounds)` 缓存；>2 GB 贴图预算回退 CPU）。
+- **HUD**：`HardwareSampler`（Windows PDH `\GPU Engine(*)\Utilization Percentage` 的 3D+High Priority 3D、`\GPU Adapter Memory(*)\Dedicated Usage`、`K32GetProcessMemoryInfo`、DXGI 显卡名；后台线程 + 25 ms 超时 + 缓存；无网络/无外部进程）。
+- **验证**：两套生产自检；开发期 9 个探针（Core/Project/Image/Undo/Flow/GPU/PSD/PSD-Ext/Dialog）与 v0.12.1/v0.12.2 回归探针（交付前清理）；PS 2023 仅用于测试夹具/打开验证，运行时不调用 Photoshop。
+- **文档索引**：[USER_GUIDE.md](USER_GUIDE.md)（完整使用）、[VALIDATION_REPORT.md](VALIDATION_REPORT.md)、[PSD_CODEC_REPORT.md](PSD_CODEC_REPORT.md)、[OPTIMIZATION_ROUNDS.md](OPTIMIZATION_ROUNDS.md)、[CHANGELOG.md](CHANGELOG.md)、[LICENSE_AUDIT.md](LICENSE_AUDIT.md)、[PUBLISHING_CHECKLIST.md](PUBLISHING_CHECKLIST.md)、[AGENTS.md](AGENTS.md)、[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)、[NOTICE](NOTICE)、[LICENSE](LICENSE)。
 
 ---
 
-## 9. GPU 加速说明
+## 🤝 贡献与仓库规范
 
-**覆盖范围**
-- 画布预览合成（`UpdateMaskPreviewFromLayers`）
-- 场景实时预览合成（`UpdateRealtimePreviewTexture`，仍回读为贴图后应用到材质副本；不改变原材质/原贴图）
-- 可见合成（PNG/JPEG 导出、`BuildVisibleCompositePixels`）
-- PSD 合并合成图（导出 PSD 时）
-- 黑白蒙版/彩色图层导出合成（`BuildExportPixels`）
-- 自由变换重采样（`ResampleTransform`）
-
-**不走 GPU**：画笔/橡皮/魔棒/快速选区/钢笔/选区填充（CPU 逐像素/逐 tile 写回）、PSD 解析、调整层/效果/形状的烘焙（CPU 参考实现，保证精度与可回退）、缩略图、`.mpmask` 压缩、PNG/JPEG 编码、HUD 采样。
-
-**混合模式**：GPU 支持 20 种分离型（正常/正片叠底/滤色/叠加/变暗/变亮/颜色减淡/颜色加深/强光/柔光/差值/排除/线性减淡/线性加深/线性光/亮光/点光/实色混合/减去/划分）。非分离（色相/饱和度/颜色/明度/较暗/较亮）、dissolve、pass 出现时整次回退 CPU。GPU 结果与 CPU 参考：窗口预览/可见合成/导出/灰度/变换 **max ≤ 1**（通常 mean 0.01–0.03）；20 种混合叠加的 10 层压力用例 max ≤ 3（196608 像素中 3 个 >2）；基准 1–8 层 max ≤ 2。
-
-**优先级**
-- `GPU 优先`（默认）：有 GPU 且规模允许就用 GPU；失败/不支持/显存预算（图层贴图预计 >2 GB）自动回退 CPU。
-- `自动`：≥3 层或输出像素 ≥ 256×256 走 GPU（小图单层走 CPU，避免上传/回读开销）。
-- `CPU 优先`：全部 CPU（用于对照/兼容/排查）。
-- GPU 中间层用 `ARGBHalf`（半浮点）避免逐层 8-bit 量化；最终 COPY 到 `ARGB32` 只量化一次；采样按整数像素中心（与 CPU 最近邻一致，预览缩放边界逐像素对齐）。
-
-**基准（本机 i5-14600KF / RX 6900 XT 16 GB / D3D11 / 热缓存，含回读；`GpuProbe` 实测）**
-
-| 尺寸 × 图层 | GPU（热） | CPU 参考 | 加速比 |
-|---|---|---|---|
-| 1024² × 1 | 11.7 ms | 260 ms | 22.2× |
-| 1024² × 4 | 7.0 ms | 944 ms | 134× |
-| 1024² × 8 | 13.8 ms | 1905 ms | 138× |
-| 2048² × 1 | 36.9 ms | 1051 ms | 28.5× |
-| 2048² × 4 | 64.7 ms | 3799 ms | 58.7× |
-| 4096² × 1 | 169.0 ms | 4244 ms | 25.1× |
-| 4096² × 4 | 161.3 ms | 15134 ms | 93.8× |
-
-冷启动（首次上传贴图）约 27–759 ms；GPU 层贴图按 `(id, version, bounds, 像素引用)` 缓存，只有改动层重新上传。PSD 大文件（如 4096² × 122 层）超过 2 GB 贴图预算时自动走 CPU。
-
-**回退/一致性**：`MaskGpuCompositor.IsAvailable` 检查 D3D/ShaderModel/Shader；连续异常 3 次自动禁用 GPU；CPU 路径始终可用且是最终真值。自检菜单可随时对照。
+- 欢迎 Issue / PR：提交前请阅读 **[AGENTS.md](AGENTS.md)**——它要求**每轮操作先验证 git 变更与远端状态（issue/PR/是否落后/ahead/tag/Release）**，并定义项目结构、开发/验证流程、许可/隐私红线与发布流程。
+- **提交（commit/push）可按需进行**；**打 tag、移动/删除 tag、创建或更新 Release 必须取得仓库主人确认**。
+- 禁止引入 GPL/AGPL 或未授权素材/代码；第三方参考须更新 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) 与 [LICENSE_AUDIT.md](LICENSE_AUDIT.md)。
+- 不允许把真实 PSD/贴图/模型样例、用户素材截图、本机路径/用户名/凭据/联系方式带入仓库；截图仅可用自绘合成测试素材（见 [docs/assets/README.md](docs/assets/README.md)）。
+- 本项目遵守 **VRChatCN-Kipfel** 社区约定：不包含、不分发任何 VRChat 模型/贴图文件；尊重 Kipfel 等创作者的原始用户协议。
 
 ---
 
-## 10. HUD 硬件监控
+## ⚖️ 许可与致谢
 
-- 位置：画布右下角；半透明深色条，`CPU 1% · 内存 2.6 GB · GPU 9% / 显存 5.2 GB`；不可用值显示 `—`；CPU 高（≥85%）或进程内存 >8 GB 时文字转暖色提醒；不响应点击、不拦截鼠标。
-- 采样：1 秒一次；首次采样建立基线（CPU=0、GPU 可能 N/A），约 1 秒后刷新真实值；失败安全降级不抛异常。
-- 来源：进程 CPU（`Process.TotalProcessorTime` 差分）、进程内存（Windows `K32GetProcessMemoryInfo`，避免 Unity Mono 上 `WorkingSet64` 返回 0/缓存）、GPU 利用率/显存（Windows PDH 英文计数器 `\GPU Engine(*)\Utilization Percentage` 的 3D + High Priority 3D 实例、`\GPU Adapter Memory(*)\Dedicated Usage` 按适配器求和；DXGI 用于显示显卡名）、可选 Unity `Profiler` 托管内存用于扩展（当前 HUD 行使用进程内存）。
-- 不采集/不上传任何数据；无网络访问；不调用外部进程。开销：触发刷新时约 1–2 ms（1 倍频），缓存命中 ~0.01–0.03 ms；PDH 在后台线程，带超时与缓存。
-- 依赖 Windows WDDM 2.0+ 显卡计数器；RDP/VM/非 Windows 自动显示 `—`（CPU/内存仍可用）。实现见 `HardwareSampler.cs`（纯 C# + P/Invoke，无第三方依赖）。
-- 关闭：设置 → `画布右下角硬件 HUD`。
-
----
-
-## 11. PSD 互通：支持矩阵与限制（摘要）
-
-**导入**
-- 支持：8-bit RGB / RGBA / 灰度 PSD（v1）→ RGBA；组、隐藏层、剪贴层、不透明度、混合键；文字/形状/智能对象/填充/调整/效果按缓存像素与规则烘焙/栅格化；图层 bounds 可负/超画布；中文名；合并合成图；`0x4D50` 底图标记。
-- 强制栅格化/烘焙：`文字`/`形状`/`智能对象` 用缓存像素；调整（色相/饱和度、曲线、通道混合器、色彩平衡、曝光、自然饱和度、色阶、反相、色调分离、阈值、亮度/对比度、可选颜色等）按影响范围烘焙到下方/剪贴基底；填充（颜色/渐变/图案）与图层效果（投影、描边、外发光、内阴影/内发光、颜色/渐变/图案叠加、斜面和浮雕等按实现）；蒙版；空层跳过；组效果扁平化为子像素层。
-- 不支持/近似：PatternOverlay/Bevel/Satin 等部分效果不支持（产生警告/`UnsupportedEffect` 并按 `CropMergedToLayer` 兜底）；未剪贴调整逐层烘焙在半透明交叠处为近似；阴影/辉光/描边 blend 近似 normal；PSB（v2）、16/32-bit、CMYK/Lab/Indexed 等拒绝并提示；不重绘文字；不合并图层。
-- 底图规则见 §5。本工具导出的 PSD 带 `0x4D50` 标记（记录底图层 id）；外部 PSD 无标记时默认最底层可见可作底图根层为底图（弹窗可改）。PS 重新保存会丢标记。
-
-**导出**
-- 输出 8-bit RGB（无透明）或 RGBA；图层像素 + 组 + 隐藏层（可选）+ 不透明度 + 混合键 + bounds（含负/超画布）+ RLE；合并合成图；`0x4D50` 标记 + MetadataJson；不写文字/形状/调整层/蒙版/效果（已烘焙进像素）；`ClippingAlphaApplied` 的剪贴层不再写 clipping 标志（防二次裁切）。
-- PS 2023 (24.5.0) 打开验证：Nemu 导出（22 顶层 + 2 组、底图在底、隐藏层/中文名/负 bounds 保留）、paizi 文本导出（10 层含隐藏/底图）；PS 生成的 8 调整层夹具导入 mean 0.000；PS 打开夹具另存再回导 mean 0.095/255。
-- 回导（Import→Export→Import）在样例上 changedPixels=0（含 qigai 4096²、kipfel 4096²/124 层、Nemu、hc_src、SIf）；自读 `HadBaseMarker=true`、Base 正确。
-- 详细支持矩阵、样例成绩、性能/内存、已知问题见 [PSD_CODEC_REPORT.md](PSD_CODEC_REPORT.md)（内部证据清单/原始日志不随公开包分发；验证在作者本机进行，真实样例与 PS 夹具不随包分发）。
-
-**真实样例成绩（集成探针，宿主重合成 vs PSD 合并图；mean/255 & max/255）**
-
-| 样例 | 规格 | 合成 mean / max | 导入总耗时 | 导出 | 回导 |
-|---|---|---|---|---|---|
-| paizi1（ColorOverlay） | 1024² / 1 层 | 0.00 / 0 | 0.1 s | 260 KB / 0.1 s | marker/base OK |
-| paizi 1 拷贝（文字+隐藏） | 1024² / 9 层 | 0.00 / 7 | 0.1 s | 2.3 MB / 0.1 s | OK |
-| Nemu（调整/效果/组） | 2048² / 39 层 | 1.10 / 3 | 0.9 s | 5.3 MB / 0.5 s | OK（2 组 21 叶） |
-| qigai（智能对象/剪贴/效果） | 4096² / 4 层 | 0.019 / 3 | 3.3 s | 32.7 MB / 1.9 s | OK |
-| hc_src（文字效果/调整/蒙版） | 4096² / 4 层 | 0.397 / 47 | 7.0 s | 8.1 MB / 3.1 s | OK |
-| SIf（发射贴图/19 组） | 4096² / 56 层 | 0.000 / 0 | 11.8 s | 32.0 MB / 14.1 s | OK（19 组 37 叶） |
-| kipfel（54 调整/124 层） | 4096² / 66 叶 | 0.259 / 45 | 15.4 s | 30.5 MB / 2.1 s | OK |
-
-> 耗时含界面应用/预览；导出耗时为 PSD 写盘（CPU 合成时 SIf 约 14 s；大文件自动回退 CPU）。更多基准见 PSD 报告（如 kipfel codec 2.72 s/526 MB、bridge.psd 840 MB/152 层 9.94 s/8.7 GB 极端用例）。
+- **本项目**：**MIT License**（[LICENSE](LICENSE)）；欢迎使用、修改、分发与商用，保留版权与许可声明即可。
+- **第三方参考**（仅格式/字段/算法行为参考，**未复制源码、不随包分发、无运行时依赖**）：psd-tools（MIT）、ag-psd（MIT）、Paint.NET PSD Plugin（MIT + 部分 BSD-3-Clause）、PhotoCraft（MIT OR Apache-2.0）、Adobe PSD 公开规范。完整版权与许可文本见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) 与 [NOTICE](NOTICE)。
+- **文档素材**：`docs/assets/` 全部为本项目自绘 SVG/自拍合成测试图（见 [docs/assets/README.md](docs/assets/README.md)）；不含真实 PSD/贴图/模型样例或截图。
+- **商标与免责**：Adobe、Photoshop、PSD 是 Adobe Inc. 的商标；Unity 是 Unity Technologies 的商标；VRChat 是 VRChat Inc. 的商标；Paint.NET、PhotoCraft 等归其各自权利人。本项目为社区独立开源工具，**与上述公司/项目无关联、未获其赞助或背书**。软件按 "AS IS" 提供；重要 PSD 请保留原件并备份。
+- **社区**：由 [VRChatCN-Kipfel](https://github.com/VRChatCN-Kipfel) 社区维护的开源工具之一。感谢所有创作者与开源作者。
 
 ---
 
-## 12. 自检与验证
+## English (short)
 
-- 菜单 `实时蒙版绘制/自检（不改材质）`：旧版 23 项（画笔/选区/魔棒/钢笔/渐变/填充/保存/清理等）— v0.12 下仍 PASS。
-- 菜单 `实时蒙版绘制/自检 v0.12（PSD/GPU/HUD/混合）`：默认参数、26 混合键（20 分离 + 6 非分离）、PSD 往返（标记/底图/隐藏/负坐标/像素/元数据）、GPU 合成 vs CPU（±2）、GPU 变换 vs CPU（±2）、HUD 采样与格式 — 全部 PASS（GPU 不可用时对应项明确 SKIP 并回退 CPU）。
-- 开发期探针（已随交付清理，内部证据保留在作者工作区，不随公开包分发）：v0.12.2 性能/连续性（`V0122PerfProbe`：用户文档副本基线/优化后对比、6 档跳跃连续性）、增量预览正确性（`V0122VerifyProbe`：4 显示模式+选区+实时预览 GPU/CPU 对照）、钢笔/底图（`V0122Pen2Probe`：13 项钢笔 + 3 项底图）；v0.12.1 探针 26 项 + 边界探针 3 项（多图层/分组变换、旋转缩放、撤销/取消、图片作为选中层底图、多选只作用活动层、载入蒙版、保存中变换、变换中画布/场景实时预览 GPU==CPU、钢笔闭合/重合/闭合手势拖动；空分组不卷入 active）；v0.12.0 探针 Core 19、Project、Image、Undo、Flow、GPU、PSD、PSD-Ext、Dialog；以及真实键盘（`Ctrl+S / Ctrl+Alt+S / Ctrl+Shift+S / Alt+Z`）、真实鼠标绘画与撤销、真实鼠标快速滑动画笔、真实鼠标拖钢笔锚点/路径段/重合点、真实鼠标点贴图列表切图、真实场景锁、PS 2023 打开验证。
-- 完整结果、限制见 [VALIDATION_REPORT.md](VALIDATION_REPORT.md)；优化轮次见 [OPTIMIZATION_ROUNDS.md](OPTIMIZATION_ROUNDS.md)。含用户/第三方素材的实拍截图仅作内部验证证据，**不随公开包分发**。
+**RealTimeMaskPainter** is an MIT-licensed, Editor-only Unity plugin for painting texture masks in-engine. It brings a Photoshop-style workflow to Unity: layered masks with off-canvas pixels preserved, groups, opacity and 26 blend modes; pure-C# PSD import/export (no Photoshop required at runtime); PNG/JPG/TGA/BMP import; multi-layer free transform with live preview; Bézier pen curve editing; GPU compositing with CPU fallback (max diff ≤ 1/255); a 100-step / 512 MB tile-based undo budget; `.mpmask` projects, PNG/JPEG/PSD export, autosave & crash recovery; and a always-on hardware HUD (CPU / memory / GPU / VRAM). Verified on Unity 2022.3.22f1 / Windows 10 x64 / Built-in / Linear; no third-party runtime dependencies; no GPL/AGPL. See [USER_GUIDE.md](USER_GUIDE.md), [VALIDATION_REPORT.md](VALIDATION_REPORT.md), [PSD_CODEC_REPORT.md](PSD_CODEC_REPORT.md), and [AGENTS.md](AGENTS.md) for repository rules. PSD layers are rasterized/baked as documented; keep original PSDs for lossless editing.
 
----
+<div align="center">
 
-## 13. 已知限制与注意事项
+**用代码为 Kipfel 猫猫与更多创作者搭建更好的工具 🐾**
 
-- **PSD 不是无损分层编辑器**：文字/形状/智能对象/调整/效果会烘焙/栅格化为像素，导出不再保留为可编辑文字/调整/效果；需要源 PSD 请保留原件（本工具只读原件并复制副本）。
-- **PS 重新保存会丢底图标记 `0x4D50`**；再导入按外部 PSD 底图规则处理。
-- **PSD 解析内存**：约等于输出 RGBA 像素总和；超大 PSD（数 GB 输出）可能占用大量内存；无 PSD 编辑历史。
-- **自动保存不写 PSD**；PSD 需手动保存；崩溃后 `.bak`/恢复点可用。
-- **场景保存锁定仅禁用快捷键**，不能阻止 File 菜单点击/脚本保存/自动保存；`Ctrl+S` 仅在插件窗口聚焦时被拦截；切到其它窗口时 Unity 的 Ctrl+S 已被临时配置清空（锁定生效时）；关闭插件/选项/重载/退出恢复。若快捷键不生效会显示“锁定不可用”并保持窗口内保存可用。
-- **GPU**：非分离混合/超大图层显存/异常回退 CPU；PSD 调整与效果烘焙、画笔/选区始终 CPU；未在 URP/HDRP/NVIDIA/Intel 上实测（本机 AMD RX 6900 XT / D3D11）；半浮点 RT 不支持时自动退化为 8-bit 中间 RT（精度略降）。
-- **HUD**：GPU 数据依赖 Windows PDH；RDP/VM/非 Windows 显示 `—`；首次采样 GPU 可能 N/A；CPU/内存为整个 Unity 进程（不是单个插件）。
-- **实时预览**：仍使用贴图副本 + 材质覆盖（不改原材质/原贴图）；GPU 合成后回读为贴图，非直接 RT 挂材质（后续可优化）；场景中需有引用当前贴图的材质；仅 Scene 视图预览。画布显示模式与实时预览独立。
-- **拖放**：外部拖入使用 Unity 编辑器 `DragAndDrop`；若 Unity 以管理员身份运行而资源管理器非管理员，Windows 的 UIPI 可能阻止外部文件拖入——请使用 `添加图片…/添加 PSD…` 按钮（或让两者权限一致）。窗口内拖拽排序/拖入组不依赖系统权限。
-- **画笔**：拖动期间画布/场景实时预览为脏区增量（CPU 区间重算），松手后约 40ms 全量 GPU 刷新；极长跳跃（如一次 1600px）会一次性插值 400+ 步（半径 24 约 47ms），属单次峰值；画笔/橡皮擦写回仍为 CPU（逐像素），未做 GPU 笔刷；画笔仅在当前选中像素层生效（分组请先展开选子层）。
-- **钢笔**：拖动锚点/重合点现在是“拉手柄调曲线”（PS 钢笔语义），移动锚点需 `Ctrl+拖动`；没有独立直接选择工具；路径段拖动仅对已闭合路径生效（未闭合路径点击仍继续加锚点）；多路径重叠时命中后画/最后段优先；无段删除/添加锚点命令与独立转换点工具。
-- **选择贴图/底图**：点击贴图列表会切换到该贴图的文档（会话内缓存最近 6 份已编辑文档；缓存只存图层，不存自定义导入底图——切回时底图恢复为该贴图，符合“选贴图=所选贴图作底图”）；`设为底图…` 会解除贴图关联；选贴图后默认图层仍是空白透明层（不是把贴图复制进图层），需要贴图作为图层内容请用 `添加图片…`/`载入到当前图层`。
-- **自由变换**：支持多选图层/分组（组内像素子层）同时变换；不支持透视/斜切/变形网格；旋转用双线性重采样；确认后生成新边界（可负/超画布）；大尺寸/多图层变换耗时上升；隐藏的已选像素层仍会参与变换（预览不显示隐藏层）；变换实时预览按约 30ms 节流，松手时强制刷新；变换中保存/另存/导出会先提交变换。
-- **撤销**：结构性操作（删除/排序/分组/合并？无合并）与像素撤销部分为整层/轻量快照；撤销栈不跨会话保存；自动保存/恢复点不含撤销历史；撤销到保存点不自动清除“未保存”。
-- **旧版遗留**：旧 `MaskPainterStorage`/`SaveMask()` 仅保留旧 PNG 蒙版兼容路径（旧导出按钮路径不再主导）；旧 `Masks` 目录可作为历史导出；v0.12 的新导出/工程不再写入旧 Masks（除非旧调用）。
-- **自检副作用**：旧自检会创建/清理 `Assets/MaskPainter/Masks` 空目录（可能残留空文件夹，可手动删除）；v0.12 自检只写系统临时目录并清理。两者都不改材质/场景/设置。
-- **平台/版本**：Windows 验证；Unity 2022.3.22f1；仅 Editor（不进入运行时包）。Unity 版本过旧可能缺 `ShortcutManager`/PDH 等 API。
-- **未做**：PSD 导出保留文字/形状/调整/效果、PSB、16-bit、PSD 智能对象新建、图层蒙版编辑、剪贴层创建（导入时烘焙剪贴；新增层无剪贴 UI）；图层的合并/盖印；直方图/曲线调色；自动更新。
+`MIT · Unity 2022.3 LTS+ · Editor-only · Zero runtime deps · Made with care`
 
----
-
-## 14. 目录与主要文件
-
-```
-Editor/
-  RealTimeMaskPainterWindow*.cs     窗口/画布/工具/图层/变换/撤销/工程 IO/实时预览/UX
-  MaskBlend.cs                      CPU 混合/合成参考（W3C/PS 公式）
-  MaskDocumentCore.cs               文档/底图/可变边界/合成核心
-  MaskGpuCompositor.cs              GPU 合成器 + 变换重采样（Hidden/MaskPainterCompose）
-  MaskGpuIntegration.cs             窗口 GPU 选择/图层输入/预算
-  Shaders/MaskPainterCompose.shader GPU 合成/变换 shader（Editor-only hidden）
-  MaskImageIo.cs / ImageImport      PNG/JPG/TGA/BMP 解码、复制去重、拖放、设为底图
-  MaskPainterBrush.cs / MaskSelection.cs / MaskGradient.cs   画笔/选区/渐变
-  MaskPainterPsdBridge.cs           窗口 ↔ PSD codec 桥接（导入/导出/追加/底图）
-  MaskPainterPsdImportWindow.cs     PSD 导入确认窗
-  Psd/*.cs                          纯 C# PSD 编解码/栅格化/调整/效果（11 文件，约 7.1k 行）
-  MaskPainterExportWindow.cs        导出/另存为弹窗
-  MaskPainterSettings.cs            设置 + 场景保存锁
-  MaskPainterSettingsWindow.cs      设置窗
-  MaskPainterHud.cs                 画布右下角 HUD
-  HardwareSampler.cs                Windows CPU/内存/GPU PDH 采样器（纯 C# P/Invoke）
-  MaskPainterStorage.cs             旧版 PNG 蒙版兼容
-  MaskPainterSelfTest.cs            旧自检（23 项）
-  MaskPainterV012SelfTest.cs        v0.12 核心自检（6 项）
-  MaskExportTypes.cs                导出请求/枚举
-```
-
-文档：`README.md`（本文件）、`AGENTS.md`（仓库/代理规范）、`CHANGELOG.md`、`VALIDATION_REPORT.md`、`OPTIMIZATION_ROUNDS.md`、`PSD_CODEC_REPORT.md`、`THIRD_PARTY_NOTICES.md`、`NOTICE`、`LICENSE`、`LICENSE_AUDIT.md`、`PUBLISHING_CHECKLIST.md`；包内另含 `Editor/LICENSE.md`、`Editor/THIRD_PARTY_NOTICES.md`。内部历史归档/证据清单/含第三方素材的截图不随公开包分发。
-
----
-
-## 15. 许可与第三方
-
-- 本项目代码：**MIT**（见 `LICENSE`；unitypackage 内 `Editor/LICENSE.md`）。
-- PSD 编解码与选区抗锯齿为原创实现，运行时不依赖任何第三方库；开发期仅参考了 psd-tools（MIT）、ag-psd（MIT）、Paint.NET PSD Plugin（MIT + 部分 BSD-3-Clause）、PhotoCraft（MIT OR Apache-2.0）与 Adobe 公开 PSD 规范，**未复制源码、未随包分发其代码/素材**；完整版权与许可文本见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)（包内同样内置），摘要见 [NOTICE](NOTICE)。未使用 GPL/AGPL 代码。
-- HUD 采样器为原创纯 C#（Windows PDH/DXGI/kernel32 P/Invoke），无第三方代码。
-- Adobe Photoshop 2023 (24.5.0) 仅用于开发期生成夹具/打开验证，插件运行时不调用 Photoshop，也不修改用户打开的 PSD 文档。
-- 本机验证使用的真实 PSD/贴图/模型样例仅作测试，**不随插件/公开包分发**；样例名仅用于说明验证覆盖，版权归各自作者。公开包不含含其内容的截图。
-- 商标：Adobe/Photoshop/PSD 为 Adobe Inc. 商标；Unity、Paint.NET、PhotoCraft 等归其各自权利人；本项目与上述公司/项目无关联、未获背书。
-- 完整开源许可证审核（发现与整改、残余风险、GitHub 发布建议）见 [LICENSE_AUDIT.md](LICENSE_AUDIT.md)；发布前按 [PUBLISHING_CHECKLIST.md](PUBLISHING_CHECKLIST.md) 核对。
-
----
-
-*RealTimeMaskPainter v0.12.2 — 2026-12-19。历史版本说明保留在作者内部归档（不随公开包分发）；开源合规审核见 [LICENSE_AUDIT.md](LICENSE_AUDIT.md)。*
+</div>

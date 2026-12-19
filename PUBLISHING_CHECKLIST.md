@@ -12,10 +12,11 @@ RealTimeMaskPainter/
 ├─ LICENSE_AUDIT.md              # 本次审核报告
 ├─ PUBLISHING_CHECKLIST.md       # 本清单
 ├─ AGENTS.md                     # 仓库/自动化代理规范（每轮远端状态验证、结构、开发/验证、许可与发布红线）
-├─ README.md / CHANGELOG.md
-├─ VALIDATION_REPORT.md / OPTIMIZATION_ROUNDS.md / PSD_CODEC_REPORT.md
+├─ README.md                     # 项目主页/营销速览（亮点、截图、3 步开始、质量、贡献、许可）
+├─ USER_GUIDE.md                 # 详细使用指南（原 README 全文）
+├─ CHANGELOG.md / VALIDATION_REPORT.md / OPTIMIZATION_ROUNDS.md / PSD_CODEC_REPORT.md
+├─ docs/assets/                  # 自绘文档素材（banner.svg + 3 张自验合成测试图 + README）；禁止用户/第三方素材/真实样例
 ├─ Editor/                       # 插件源码（含 Psd/、Shaders/、LICENSE.md、THIRD_PARTY_NOTICES.md）
-├─ screenshots/                  # 可选：仅自制素材/自制测试图，逐张确认无第三方美术/本机路径
 └─ .gitignore
 ```
 
@@ -88,6 +89,8 @@ tmp_ps/
 - [ ] 根目录存在 `LICENSE`（MIT 全文）、`NOTICE`、`THIRD_PARTY_NOTICES.md`（含 psd-tools/ag-psd/PsdPlugin MIT+BSD-3/PhotoCraft MIT OR Apache-2.0 全文与版权、Unity Companion 说明、商标声明）。
 - [ ] 根目录存在 `AGENTS.md`（要求每轮验证远端 issue/PR/落后/Release 状态，并定义项目结构、开发/测试规范、许可/隐私红线与发布流程）；Release zip 根目录同样包含。
 - [ ] 已确认发布授权：**打 tag / 创建或更新 Release 前已取得仓库所有者（主）明确确认**；未获确认时只提交/推送代码，不动 tag/Release。已存在 tag/Release 如为授权前创建，已向主人说明并请其确认保留/撤销。
+- [ ] `docs/assets/` 素材仅自绘/自制并逐张核验（无用户/第三方美术、无本机路径/用户名/真实样例名、PNG 无 tEXt/EXIF 等元数据）；`docs/assets/README.md` 记录来源/权利/SHA；`.gitignore` 仅放行 `docs/assets/*.png`；`banner.svg` 为自写 SVG（无外链图片/字体）。
+- [ ] README 为营销落地页（banner/徽章/亮点/截图/3 步开始/质量/限制/贡献/许可）且相对链接有效；详细使用说明保留在 `USER_GUIDE.md`；不宣称不存在/未确认的 Release 或特性。
 - [ ] unitypackage / zip 内包含 `LICENSE.md`/`THIRD_PARTY_NOTICES.md`（当前包已内置）；重新导出后核对包内 `pathname`。
 - [ ] 无 GPL/AGPL 文件/依赖；未从 ImageMagick/GIMP 等 GPL 项目复制代码。
 - [ ] 真实 PSD/贴图/模型样例未被复制进仓库或截图；如保留样例名，已声明版权与未分发。

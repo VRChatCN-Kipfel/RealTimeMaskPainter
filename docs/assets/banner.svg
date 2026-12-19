@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="320" viewBox="0 0 1200 320" role="img" aria-label="RealTimeMaskPainter — Unity Editor real-time mask painter">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0b1020"/>
+      <stop offset="0.52" stop-color="#17122e"/>
+      <stop offset="1" stop-color="#0c2b33"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#8b5cf6"/>
+      <stop offset="0.5" stop-color="#22d3ee"/>
+      <stop offset="1" stop-color="#ffb86b"/>
+    </linearGradient>
+    <linearGradient id="card1" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#8b5cf6" stop-opacity="0.85"/>
+      <stop offset="1" stop-color="#22d3ee" stop-opacity="0.35"/>
+    </linearGradient>
+    <linearGradient id="card2" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#ffb86b" stop-opacity="0.8"/>
+      <stop offset="1" stop-color="#ff7ab6" stop-opacity="0.35"/>
+    </linearGradient>
+    <linearGradient id="card3" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#22d3ee" stop-opacity="0.7"/>
+      <stop offset="1" stop-color="#34d399" stop-opacity="0.25"/>
+    </linearGradient>
+    <filter id="soft" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="18"/>
+    </filter>
+  </defs>
+
+  <rect width="1200" height="320" rx="28" fill="url(#bg)"/>
+  <g opacity="0.55">
+    <rect x="0" y="0" width="1200" height="320" rx="28" fill="none" stroke="#ffffff" stroke-opacity="0.08"/>
+  </g>
+
+  <!-- decorative layer stack / mask motif on the right -->
+  <g transform="translate(840 36)">
+    <circle cx="150" cy="124" r="150" fill="#8b5cf6" opacity="0.22" filter="url(#soft)"/>
+    <circle cx="220" cy="170" r="110" fill="#22d3ee" opacity="0.16" filter="url(#soft)"/>
+    <g transform="rotate(-9 170 130)">
+      <rect x="40" y="34" width="250" height="170" rx="20" fill="url(#card1)" opacity="0.95"/>
+      <rect x="40" y="34" width="250" height="170" rx="20" fill="none" stroke="#ffffff" stroke-opacity="0.45" stroke-width="1.5"/>
+      <rect x="62" y="58" width="94" height="94" rx="47" fill="none" stroke="#ffffff" stroke-opacity="0.9" stroke-width="10"/>
+      <rect x="176" y="66" width="92" height="78" rx="14" fill="#0b1020" opacity="0.35"/>
+      <circle cx="70" cy="176" r="11" fill="#fff" opacity="0.92"/>
+      <circle cx="290" cy="176" r="11" fill="#fff" opacity="0.92"/>
+      <circle cx="70" cy="60" r="11" fill="#fff" opacity="0.92"/>
+      <circle cx="290" cy="60" r="11" fill="#fff" opacity="0.92"/>
+    </g>
+    <g transform="rotate(12 110 200)">
+      <rect x="-20" y="120" width="220" height="118" rx="18" fill="url(#card2)" opacity="0.9"/>
+      <rect x="-20" y="120" width="220" height="118" rx="18" fill="none" stroke="#ffffff" stroke-opacity="0.4" stroke-width="1.5"/>
+      <path d="M4 198 C 52 154, 92 232, 142 176 S 176 150, 186 172" fill="none" stroke="#fff" stroke-opacity="0.85" stroke-width="5" stroke-linecap="round"/>
+    </g>
+    <g transform="rotate(-2 150 244)">
+      <rect x="120" y="214" width="150" height="72" rx="16" fill="url(#card3)" opacity="0.9"/>
+      <rect x="120" y="214" width="150" height="72" rx="16" fill="none" stroke="#ffffff" stroke-opacity="0.35" stroke-width="1.5"/>
+      <rect x="134" y="228" width="122" height="10" rx="5" fill="#fff" opacity="0.75"/>
+      <rect x="134" y="246" width="86" height="10" rx="5" fill="#fff" opacity="0.5"/>
+      <rect x="134" y="264" width="58" height="8" rx="4" fill="#fff" opacity="0.35"/>
+    </g>
+  </g>
+
+  <!-- top-left accent -->
+  <rect x="64" y="42" width="44" height="5" rx="2.5" fill="url(#accent)"/>
+  <text x="120" y="49" font-family="'Segoe UI', 'Microsoft YaHei', 'PingFang SC', 'Noto Sans SC', sans-serif" font-size="14" font-weight="600" letter-spacing="2.4" fill="#9fb2ff" opacity="0.95">UNITY EDITOR · REAL-TIME MASK PAINTER</text>
+
+  <text x="62" y="128" font-family="'Segoe UI', 'Microsoft YaHei', 'PingFang SC', 'Noto Sans SC', sans-serif" font-size="60" font-weight="800" fill="#ffffff" letter-spacing="0.2">RealTimeMaskPainter</text>
+  <text x="66" y="168" font-family="'Segoe UI', 'Microsoft YaHei', 'PingFang SC', 'Noto Sans SC', sans-serif" font-size="22" font-weight="500" fill="#cbd5ff">实时蒙版绘制 · 在 Unity 里，像在 PS 里一样画蒙版，像在引擎里一样看结果</text>
+
+  <g font-family="'Segoe UI', 'Microsoft YaHei', 'PingFang SC', 'Noto Sans SC', sans-serif" font-size="14.5" font-weight="600">
+    <rect x="64" y="198" width="128" height="34" rx="17" fill="#ffffff" fill-opacity="0.08" stroke="#ffffff" stroke-opacity="0.18"/>
+    <text x="128" y="220" fill="#e6ecff" text-anchor="middle">PS 式图层</text>
+    <rect x="204" y="198" width="152" height="34" rx="17" fill="#ffffff" fill-opacity="0.08" stroke="#ffffff" stroke-opacity="0.18"/>
+    <text x="280" y="220" fill="#e6ecff" text-anchor="middle">画布外像素保留</text>
+    <rect x="368" y="198" width="124" height="34" rx="17" fill="#ffffff" fill-opacity="0.08" stroke="#ffffff" stroke-opacity="0.18"/>
+    <text x="430" y="220" fill="#e6ecff" text-anchor="middle">PSD 双向互通</text>
+    <rect x="504" y="198" width="112" height="34" rx="17" fill="#ffffff" fill-opacity="0.08" stroke="#ffffff" stroke-opacity="0.18"/>
+    <text x="560" y="220" fill="#e6ecff" text-anchor="middle">GPU 合成</text>
+    <rect x="628" y="198" width="110" height="34" rx="17" fill="#ffffff" fill-opacity="0.08" stroke="#ffffff" stroke-opacity="0.18"/>
+    <text x="683" y="220" fill="#e6ecff" text-anchor="middle">撤销预算</text>
+    <rect x="750" y="198" width="96" height="34" rx="17" fill="#ffffff" fill-opacity="0.08" stroke="#ffffff" stroke-opacity="0.18"/>
+    <text x="798" y="220" fill="#e6ecff" text-anchor="middle">硬件 HUD</text>
+  </g>
+
+  <text x="66" y="280" font-family="'Segoe UI', 'Microsoft YaHei', 'PingFang SC', 'Noto Sans SC', sans-serif" font-size="15" font-weight="500" fill="#93a4c9">MIT 开源 · Unity 2022.3 LTS+ · Editor-only · 零运行时依赖 · Windows 10 x64</text>
+</svg>

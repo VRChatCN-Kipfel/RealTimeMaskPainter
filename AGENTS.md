@@ -48,7 +48,8 @@ git tag -l
 ```
 .
 ├─ AGENTS.md                      # 本文件（仓库规范）
-├─ README.md                      # 使用说明（当前版本、功能、快捷键、PSD/GPU/HUD/限制）
+├─ README.md                      # 项目主页/营销速览（亮点、截图、3 步开始、质量、贡献、许可）
+├─ USER_GUIDE.md                  # 详细使用指南（原 README 全文；操作/格式/快捷键/限制/合规）
 ├─ CHANGELOG.md                   # 版本变更（顶部为最新版本）
 ├─ VALIDATION_REPORT.md           # 验证报告（自检/样例/真实输入/GPU/限制）
 ├─ OPTIMIZATION_ROUNDS.md         # 优化/迭代记录
@@ -59,6 +60,7 @@ git tag -l
 ├─ NOTICE                         # 归属摘要
 ├─ LICENSE                        # MIT 全文（根目录，GitHub 许可证识别依据）
 ├─ .gitignore                     # 禁止提交内部工作区/真实素材/截图/PSD 等
+├─ docs/assets/                   # 自绘文档素材：banner.svg + 3 张自验合成测试图 + README（来源/权利/SHA）
 └─ Editor/                        # Unity Editor 插件源码（随仓库分发；含 .meta）
    ├─ RealTimeMaskPainter.Editor.asmdef
    ├─ LICENSE.md / THIRD_PARTY_NOTICES.md
@@ -138,7 +140,7 @@ git tag -l
 - **Kipfel / VRChat 社区素材**：不得分发 Kipfel 或任何 VRChat 模型/贴图文件；插件仅为通用工具代码，不包含模型。遵守组织 `VRChatCN-Kipfel` 的 profile 提醒与创作者协议。
 - **发布前敏感扫描**（强制）：对工作区、暂存内容、git 历史、zip、unitypackage、dist 做扫描（凭证/密钥/私钥/密码赋值/Token/Bearer/AWS/Slack/SSH 公钥/IPv4/联系账号/邮箱/绝对路径/用户名/主机名/个人工程名/内部路径/真实样例名）；**真实敏感命中必须为 0**；唯一允许的邮箱是 GitHub noreply 提交身份。
 - **历史清洗**：若 git 历史（旧提交/合并/PR 引用）含敏感信息：先 `git log -p` / `git grep <pattern> $(git rev-list --all)` 定位；用 `git filter-repo`（优先）或 `git filter-branch` 重写；同时更新 tag/Release、通知协作者；强推用 `git push --force-with-lease`；已泄露的凭证必须立即轮换/撤销。新建仓库/无旧历史时，在提交前过滤并做提交后全量历史扫描；在报告中如实记录“无旧历史可改写/已前置过滤”。
-- **截图/验证素材**：内部验证截图（含用户贴图/真实样例/本机路径）不随公开包分发；公开演示图请用自绘素材重拍并检查无敏感信息。
+- **截图/验证素材**：内部验证截图（含用户贴图/真实样例/本机路径）不随公开包分发；公开演示图仅可用自绘/自制、逐张核验无用户/第三方美术、无本机路径/用户名/联系方式/真实样例名的素材（当前 `docs/assets/` 的 3 张自绘合成测试图 + `banner.svg` 允许随仓库与 Release 公开；新增/替换须更新 `docs/assets/README.md`、`LICENSE_AUDIT.md`、`.gitignore` 放行规则并复扫）。
 - **第三方素材测试**：真实 PSD 样例仅本地只读/复制副本验证，绝不提交；结束后清理 `Assets/MaskPainter/` 与 `MaskPainterProjects/`。
 
 ---

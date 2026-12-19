@@ -191,7 +191,47 @@
 
 ## 13. 发布授权与 AGENTS.md 规则补充（2026-12-19 21:45 +08:00）
 
+> **后续（21:57）**：主已确认 **删除 v0.12.1 + v0.12.2 的 tag 与 Release**，并选择 **暂不更新 Release、仅保留仓库更新**；执行结果与营销 README 重写见 §14。§13 中“待确认/未删除”的描述已被 §14 取代。
+
 - **授权边界**：按后续要求，`AGENTS.md` 明确：每轮须验证 git 变更（`git status --porcelain`、`git diff --stat`、`git diff --cached --stat`）与远端状态（issue/PR/落后/ahead/tag/Release）；**`commit`/`push` 可按需进行**；**打 tag、移动/删除 tag、创建或更新 Release（含替换 Release 附件）必须先取得仓库主人明确确认**，未确认时只提交/推送代码。
 - **既有 tag/Release 说明**：`v0.12.1`（20:52）与 `v0.12.2`（21:29）两个 tag 及对应 Release 是在该授权规则加入前由本会话创建的；按新规则须向主人说明并请其确认保留/撤销，**未获确认前不删除、不移动、不替换附件**。`v0.12.2` 仍为当前最新 Release（含 AGENTS.md 上一版）；仓库 main 的 AGENTS.md/README/PUBLISHING_CHECKLIST/本审核为更新版（含“打 tag 需主确认”规则）。
 - **文档/包状态**：本轮仅更新仓库文档并提交/推送（`docs:` 提交），**未打新 tag、未更新 Release 附件、未重建 Release zip**（因此 Release zip 仍为 21:24 版 AGENTS；待主人确认是否以新 tag 发布、替换 v0.12.2 附件，或仅保留仓库更新）。如主人确认更新 Release，再按 §6/§12 流程重建 zip/更新 SHA 并发布/替换，同时记录新校验值。
 - **合规**：文档改动不涉及第三方代码/素材/许可证；仓库/历史/包敏感扫描继续为真实命中 0；本轮提交身份仍为 `TsumireNyaOfficial`。
+
+---
+
+## 14. 主确认执行（删除 tag/Release、仓库更新）与营销 README 重写（2026-12-19 22:00 +08:00）
+
+### 14.1 主确认与 tag/Release 执行结果
+
+- 主答复（2026-12-19 21:57）：
+  1. 既有 tag/Release → **“删除 v0.12.1 + v0.12.2 的 tag/Release”**；
+  2. Release 包更新 → **“暂不更新 Release，仅保留仓库更新”**。
+- 已按确认执行：`gh release delete v0.12.1 --repo VRChatCN-Kipfel/RealTimeMaskPainter --yes --cleanup-tag`；`gh release delete v0.12.2 … --yes --cleanup-tag`；本地 `git tag -d v0.12.1 v0.12.2`；`git push origin :refs/tags/v0.12.1 :refs/tags/v0.12.2`（输出 `[deleted]`）；`git fetch --prune --tags`。
+- 执行后验证：`gh release list` = 空；`repos/.../releases` = 0 条；`repos/.../tags` = `[]`；`git ls-remote --tags origin` = 空；本地 `git tag -l` = 空。
+- **当前仓库无 tag、无 Release**；`main` 为文档提交链（`e49cecd` v0.12.1 → `b49718d` v0.12.2 → `87cb5d6` 授权规则 → 本次 README 提交）；仓库内容仍为完整 v0.12.2 代码 + 最新文档/AGENTS。
+- **本地产物**：`dist/RealTimeMaskPainter_v0.12.2*` 与 `dist/SHA256SUMS.txt` 保留在作者工作区，**未发布**；其文档为旧版（旧 README、不含 `USER_GUIDE.md`/`docs/assets/`；与仓库最新文档不同），仅作本地历史包，不作为 GitHub Release。
+- **后续发布**：重新打 tag / 发布 Release / 更新附件必须再次取得主确认；未确认前不创建任何 tag/Release。
+
+### 14.2 营销性 README 重写（主追加要求）
+
+- 新 `README.md`：营销落地页式——顶部自绘 `banner.svg`、状态徽章（license/Unity/platform/Editor-only/零运行时依赖/版本）、一句话定位、痛点与价值（“像在 PS 里画蒙版，像在 Unity 里看结果”）、核心能力表（图层/PSD/图片/变换/钢笔/GPU/撤销/保存/HUD/质量）、3 张界面截图、3 步开始、快捷键、质量与验证（含“不吹不黑”限制）、适合谁、技术一览、贡献/仓库规范、许可与致谢、English short。
+- 原 README 的完整使用/格式/限制/合规说明**完整保留**为 `USER_GUIDE.md`（标题改为“详细使用指南”，顶部加 README/AGENTS/CHANGELOG 指引）；README 中的详细操作链接指向 `USER_GUIDE.md`。
+- 安装说明以**源码安装**（克隆/下载 ZIP → 复制 `Editor/` 到 `Assets/Editor/RealTimeMaskPainter/`）为准；不提供失效的 Release 链接；如后续主确认发布 Release，再补充链接（当前无 Release）。
+- 新增文档素材（全部本项目自绘/自制，MIT，无用户/第三方素材）：
+  - `docs/assets/banner.svg`（6,124 B；手写 SVG：渐变/文字/装饰层叠；无外链图片/字体/Logo）；
+  - `docs/assets/transform-preview.png`（v0.12.1 窗口实拍，自绘橙条纹/紫圆环/青条纹；413,381 B；SHA-256 `9BD11426…`）；
+  - `docs/assets/image-layer.png`（自绘渐变/条纹；461,973 B；SHA-256 `A87A3D25…`）；
+  - `docs/assets/pen-curve.png`（自绘贝塞尔曲线；310,622 B；SHA-256 `0E7601D9…`）；
+  - `docs/assets/README.md`（来源/权利/SHA/替换规则）。
+- 素材权利与隐私核验（逐张目视 + 文件检查）：3 张截图均显示 `贴图 (0)`、无用户工程贴图/第三方美术、无本机路径/用户名/主机名/真实样例名；PNG 仅含 `IHDR/sRGB/gAMA/pHYs/IDAT/IEND`，**无 tEXt/iTXt/zTXt/eXIf**；原始 PNG 扫描无本机盘符路径、本机用户名/主机名前缀、个人工程文件名、内部工作区名等字符串；`banner.svg` 仅含 SVG 命名空间声明，无外链图片/字体/超链接。
+- 配置/规范同步：`.gitignore` 在 `*.png` 之后仅放行 `!docs/assets/*.png`；`AGENTS.md` 结构加入 `README.md`/`USER_GUIDE.md`/`docs/assets/`，§5 明确“仅自绘/自制、逐张核验的素材可公开（当前 docs/assets）”；`PUBLISHING_CHECKLIST.md` 结构与检查项同步；本审核 §14 记录。
+- 本轮无代码/功能/依赖变更；无新增第三方代码/素材；未创建/移动 tag/Release；未重建/上传 Release zip；未改动 `dist/` 本地产物（保持旧文档版历史包）。
+
+### 14.3 验证
+
+- 相对链接检查：README 48 个链接、USER_GUIDE 19 个链接均有效（`local_bad=[]`）；`docs/assets/README.md` 无外链；`.gitignore` 仅放行 `docs/assets/*.png`（3 张 PNG 均被显式放行，banner.svg/docs README 未忽略）。
+- 图片/素材检查：3 张 PNG 仅含 `IHDR/sRGB/gAMA/pHYs/IDAT/IEND`，无 tEXt/iTXt/zTXt/eXIf；原始 PNG/SVG 字符串扫描无本机路径/用户名/真实样例等；`banner.svg`（6,124 B）仅含 SVG xmlns，无外链资源。
+- 敏感扫描（全仓库含 `docs/assets/`）：真实敏感命中 **0**（仅良性样例名/内部相对路径）；无代码/功能/依赖/新第三方素材；无 tag/Release 变更。
+- 提交后核对：author/committer=`TsumireNyaOfficial`；`git push` 后 `git status -sb`=`## main...origin/main`、behind/ahead=0、open issue/PR=0、无 tag/Release、工作区干净；提交信息 `docs: marketing README rewrite (USER_GUIDE + self-made assets)`。
+- 本轮结束后仓库状态：main 含 v0.12.2 全部代码 + 最新 README/USER_GUIDE/AGENTS/docs/assets；**无 tag、无 Release、无已发布包**（按主确认）；后续发布需主确认。

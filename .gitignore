@@ -52,5 +52,6 @@ tmp_ps/
 *.gltf
 *.blend
 
-# If you add self-made screenshots/icons, explicitly unignore them and verify rights:
-# !screenshots/owned-example.png
+# Self-made documentation screenshots, rights-checked (see docs/assets/README.md): allow only this path
+!docs/assets/*.png
+# Any other self-made screenshots/icons must be explicitly unignored and rights-checked.
