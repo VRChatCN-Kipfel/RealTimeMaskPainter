@@ -1,6 +1,6 @@
 # AGENTS.md — RealTimeMaskPainter 仓库规范（面向自动化代理与贡献者）
 
-本文件约束在本仓库（`VRChatCN-Kipfel/RealTimeMaskPainter`）内工作的人员与自动化代理。**每一轮操作开始与结束前，都必须先验证远端状态（issue、PR、是否落后、标签/Release 等），再按本项目的结构、开发、验证、合规与发布规范执行。**
+本文件约束在本仓库（`VRChatCN-Kipfel/RealTimeMaskPainter`）内工作的人员与自动化代理。**每一轮操作开始与结束前，都必须先验证当前 git 变更与远端状态（issue、PR、是否落后/领先、标签/Release 等），再按本项目的结构、开发、验证、合规与发布规范执行。**
 
 - 默认分支：`main`；默认远程：`origin`（`https://github.com/VRChatCN-Kipfel/RealTimeMaskPainter.git`）。
 - 当前最新发布见 `CHANGELOG.md` 顶部与 GitHub Releases/tags（本仓库 v0.12.x 系列）。
@@ -15,6 +15,9 @@
 ```bash
 git fetch --prune --tags
 git status -sb                                   # 期望：## main...origin/main，无 behind/ahead 标记
+git status --porcelain                           # 当前未提交变更（开始时应为空或仅本轮预期改动；结束前必须清理或提交）
+git diff --stat                                  # 本轮工作区改动概览
+git diff --cached --stat                         # 暂存区改动概览
 git log --oneline HEAD..origin/main              # 必须为空；若非空 = 落后，先同步
 git log --oneline origin/main..HEAD              # 若非空 = 有本地提交未推送，先确认并推送
 git rev-parse --abbrev-ref --symbolic-full-name @{u}   # 必须为 origin/main
@@ -31,9 +34,10 @@ git tag -l
 1. **落后（behind）**：先 `git pull --rebase origin main`（或 merge）同步；同步后重新编译并跑生产自检，再继续工作。
 2. **领先（ahead）**：确认改动完整、测试通过、无敏感信息后再 `git push -u origin main`；推送后再次核对 `git status -sb`。
 3. **issue / PR**：每轮至少读取一次 open issue/PR；涉及本次改动的 issue/PR 必须在提交信息或 PR 描述中说明处理情况（修复/未处理原因）。无 issue/PR 时在记录中写明“无”。
-4. **Release/标签**：发布前用 `gh release view <tag>` 检查是否已存在；已发布的 tag 不得随意移动；如需更正，按 §6 的流程显式说明并重打。
+4. **Release/标签**：发布前用 `gh release view <tag>` 检查是否已存在；**打 tag、移动/删除 tag、创建/更新 Release 前必须先向仓库主人（owner/维护者）取得明确确认**（见规则 7）；已发布的 tag 不得随意移动；如需更正，按 §6 的流程在获得确认后显式说明并重打。
 5. **工作区干净**：结束前 `git status --porcelain` 必须为空（或说明未提交的临时文件并清理）；不把 `work/`、测试素材、临时脚本带入仓库。
 6. **禁止**：未经协调对 `main` 强制推送；不要删除他人分支/标签/Release；不要修改组织设置；不要把 token 写入命令行历史、仓库、日志或回复。
+7. **提交与打 tag 的授权边界**：`commit`/`push` 可在需要时进行（按 §7 规范）；**`git tag`、`git push --tags`、`gh release create/edit/delete`（含移动/删除 tag、替换 Release 附件）必须先取得仓库主人确认**，未获确认时只提交/推送代码，不发布/不动 tag/Release。若在确认前已存在 tag/Release（例如规则生效前创建），须主动向主人说明并请其确认保留/撤销，不得自行删除。
 
 > 本机若因网络需要代理，只在**仓库本地 `.git/config`** 或命令环境变量中设置 `http.proxy`/`HTTPS_PROXY`；**不要**把代理地址、token、本机路径写入仓库文件、提交信息或日志。代理参数属本机环境，不随仓库分发。
 
@@ -104,8 +108,8 @@ git tag -l
    - 测试必须清理测试残留（`Assets/MaskPainter/`、`MaskPainterProjects/`、`MaskPainter.v012.*` 测试项、临时菜单脚本、`MaskPainterDev/`），不改场景/材质；结束时重新编译/刷新 0 error。
 5. **文档同步**：`README.md`（功能/快捷键/限制）、`CHANGELOG.md`（顶部新增版本）、`VALIDATION_REPORT.md`（测试证据与未验证项）、`OPTIMIZATION_ROUNDS.md`、`PSD_CODEC_REPORT.md`（如涉 PSD）、`LICENSE_AUDIT.md`（增量复核 + 交付校验/哈希）、`AGENTS.md`（如规范变更）。真实样例名/内部路径/截图政策见 §5。
 6. **打包**（作者内部流程）：同步 `Editor/` 与文档；导出 `unitypackage`（含 `Editor/LICENSE.md`、`Editor/THIRD_PARTY_NOTICES.md` 与 `.meta`；无样例/截图/DLL/PSD）；生成公开 `zip`（`Editor/` 源码 + 公开文档 + `.gitignore` + `unitypackage`；不含 `.meta`/截图/内部证据/`SHA256SUMS.txt`）；更新 `SHA256SUMS.txt` 与 `LICENSE_AUDIT.md` 校验值；对目录/zip/unitypackage 做敏感扫描；清理测试残留。
-7. **发布**：`git tag vX.Y.Z && git push origin vX.Y.Z`，`gh release create vX.Y.Z --title ... --notes-file ... --target main`，附 `unitypackage`、`zip`、`SHA256SUMS.txt`；核对 Release 资产 digest 与本地 SHA；Release notes 不放本机路径/凭证/真实样例文件。轻量/注释 tag 均可，但 tag 必须指向对应版本提交并与 Release 一致。
-8. **提交与推送**：提交信息用 `feat/fix/docs/chore: <摘要>`（可含中文细节）；提交前 `git status --porcelain` 复核、敏感扫描；`git push -u origin main`；推送后 §1 再验证（`origin/main` 与本地一致、tracking 正常、无 behind/ahead、issue/PR 状态已读）。
+7. **发布（需主确认）**：先取得仓库主人对本次 tag/Release 的明确确认；获确认后执行 `git tag vX.Y.Z && git push origin vX.Y.Z`、`gh release create vX.Y.Z --title ... --notes-file ... --target main`，附 `unitypackage`、`zip`、`SHA256SUMS.txt`；核对 Release 资产 digest 与本地 SHA；Release notes 不放本机路径/凭证/真实样例文件。轻量/注释 tag 均可，但 tag 必须指向对应版本提交并与 Release 一致。未获确认时，代码可提交/推送，但不得打新 tag 或更新 Release。
+8. **提交与推送（可按需）**：提交信息用 `feat/fix/docs/chore: <摘要>`（可含中文细节）；提交前 `git status --porcelain` 复核、敏感扫描；`git push -u origin main`；推送后 §1 再验证（`origin/main` 与本地一致、tracking 正常、无 behind/ahead、issue/PR 状态已读）。**打 tag/发 Release 需另获主人确认（§1 规则 7）**。
 
 ### 4.1 测试入口（Unity 菜单）
 
@@ -148,7 +152,7 @@ git tag -l
   - `RealTimeMaskPainter_vX.Y.Z.zip`（`Editor/` 源码 + 公开文档 + `.gitignore` + unitypackage；不含 `.meta`/截图/内部证据/`SHA256SUMS.txt`）
   - `SHA256SUMS.txt`（列 pkg/zip 的 SHA-256；与 Release digest、dist 根/SHA 一致）
 - **校验**：`LICENSE_AUDIT.md` 记录当前版本 pkg/zip 大小与 SHA-256、条目数、解包检查、文档与源一致性；Release 创建后 `gh release download` 复算 SHA 并与 asset `digest` 比对；`SHA256SUMS.txt` 资产本身 SHA 也应记录。
-- **标签/Release 更正**：如发布后需更新资产/说明且 tag 必须移动，先 `gh release delete <tag> --yes --cleanup-tag`，再在目标提交上重新 `gh release create`；记录原因；避免静默改 tag。
+- **标签/Release 更正**：如发布后需更新资产/说明且 tag 必须移动，**先取得仓库主人确认**，再 `gh release delete <tag> --yes --cleanup-tag`，并在目标提交上重新 `gh release create`；记录原因；避免静默改 tag。
 - **发布前检查**：按 `PUBLISHING_CHECKLIST.md` 逐项执行（仓库无敏感/无素材/无二进制；许可/声明/商标；`LICENSE` 识别 MIT；zip 条目与结构；Release 附件与 digest；AGENTS.md 在根；README 文档索引；`git status` 干净）。
 - **发布后验证**：`gh repo view`、`gh release view`、`gh api repos/.../commits/main`（身份）、`gh issue list`/`gh pr list`（状态）、`git fetch --prune --tags` 后再确认 `git status -sb` 与 tag/追踪。
 
@@ -157,7 +161,7 @@ git tag -l
 ## 7. 提交（Commit）与 PR 约定
 
 - 提交信息：`<type>: <摘要>`（`feat`/`fix`/`docs`/`chore`/`refactor`/`test`），正文说明改动、验证与影响；不写敏感信息。
-- 小改动可直接在 `main` 提交（保持线性历史、单个主题）；较大功能/破坏性变化优先开分支 + PR，按 `main` 保护规则合并；不要对他人分支强推。
+- 小改动可直接在 `main` 提交（**需要时可提交**；保持线性历史、单个主题）；较大功能/破坏性变化优先开分支 + PR，按 `main` 保护规则合并；不要对他人分支强推。**打 tag / 创建或更新 Release 必须求主确认（§1 规则 7）**。
 - 每轮结束前：`git fetch --prune`、核对 ahead/behind、推送、确认 `## main...origin/main`、issue/PR 已读、工作区干净；在本轮记录中写明远端状态结论（含无 issue/PR 的说明）。
 - 不提交构建产物（`Library/`、`Temp/`、`obj/`、`*.csproj`、`*.sln`、`.mpmask`、`*.psd`、`*.png` 等；`.meta` 与源码 `.cs`/`.shader`/`.asmdef` 例外，随 `Editor/` 提交）。
 

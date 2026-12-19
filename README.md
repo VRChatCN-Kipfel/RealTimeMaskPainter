@@ -8,7 +8,7 @@
 >
 > **开源合规**：本项目为 MIT；第三方参考仅 psd-tools / ag-psd / Paint.NET PSD Plugin（MIT，部分 BSD-3）/ PhotoCraft（MIT OR Apache-2.0）与 Adobe 公开规范，详见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)、[NOTICE](NOTICE)、[LICENSE_AUDIT.md](LICENSE_AUDIT.md)。真实 PSD/贴图/模型样例与含其内容的验证截图**不随公开包分发**；样例名仅用于说明验证覆盖。GitHub 发布请按 [PUBLISHING_CHECKLIST.md](PUBLISHING_CHECKLIST.md)。
 >
-> **仓库规范**：每轮操作前必须验证远端状态（issue/PR/落后/ahead/Release）与结构、开发、验证、许可与发布红线，见 [AGENTS.md](AGENTS.md)（根目录与 Release zip 均包含）。
+> **仓库规范**：每轮操作前必须验证当前 git 变更与远端状态（issue/PR/落后/ahead/Release）与结构、开发、验证、许可与发布红线；提交可按需进行，**打 tag / 创建或更新 Release 须先取得仓库所有者确认**；详见 [AGENTS.md](AGENTS.md)（根目录与 Release zip 均包含）。
 
 ---
 

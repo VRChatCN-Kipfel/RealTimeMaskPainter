@@ -186,3 +186,12 @@
 - **v0.12.2 交付复核**：`unitypackage` 未变（290,814 bytes；SHA-256 `324E34FEA64A5A01EE141EFC4D40DB77BC99FF83668BA40E89CE2841D2593C9B`）；公开 zip 因加入 `AGENTS.md` 由 57 条目变为 **58 条目**（其余结构不变：`Editor/` 45 文件无 `.meta` + 公开文档 10 个 + `AGENTS.md` + `.gitignore` + unitypackage），重新生成 zip 并更新 `SHA256SUMS.txt`；新 zip 大小与 SHA-256 见 `<delivery-root>/SHA256SUMS.txt`（本审核位于 zip 内，不内嵌 zip 自身哈希）。
 - **GitHub 状态**：`VRChatCN-Kipfel/RealTimeMaskPainter` 仓库提交更新至 v0.12.2（含 AGENTS.md、v0.12.2 代码/文档与本审核）；`v0.12.2` tag/Release 指向该提交，附件为 `v0.12.2.unitypackage`、新 zip、`SHA256SUMS.txt`；`v0.12.1` 作为历史 Release 保留（其 zip 为 57 条目、不含 AGENTS.md；自 v0.12.2 起 AGENTS.md 随仓库与 Release zip）。GitHub 提交身份 `author.login=committer.login=TsumireNyaOfficial`；仓库本地 `origin/main` 跟踪、`origin/HEAD` 指向 `origin/main`、工作区干净；`git fetch --prune --tags` 后核对无 behind/ahead；open issue/PR 均为 0。
 - **敏感扫描**：对仓库目录、git 历史、v0.12.2 zip（解包）、unitypackage（解包）、dist 重新扫描：凭证/私钥/密码/Token/邮箱/本机绝对路径/用户名/主机名/个人工程名等真实敏感命中 **0**；仅 GitHub noreply 提交邮箱、说明性样例文件名与相对内部工作区引用（按 §10.2/§10.3 声明处理）。历史为线性提交（v0.12.1 根提交 + v0.12.2 提交），无旧敏感历史需改写。
+
+---
+
+## 13. 发布授权与 AGENTS.md 规则补充（2026-12-19 21:45 +08:00）
+
+- **授权边界**：按后续要求，`AGENTS.md` 明确：每轮须验证 git 变更（`git status --porcelain`、`git diff --stat`、`git diff --cached --stat`）与远端状态（issue/PR/落后/ahead/tag/Release）；**`commit`/`push` 可按需进行**；**打 tag、移动/删除 tag、创建或更新 Release（含替换 Release 附件）必须先取得仓库主人明确确认**，未确认时只提交/推送代码。
+- **既有 tag/Release 说明**：`v0.12.1`（20:52）与 `v0.12.2`（21:29）两个 tag 及对应 Release 是在该授权规则加入前由本会话创建的；按新规则须向主人说明并请其确认保留/撤销，**未获确认前不删除、不移动、不替换附件**。`v0.12.2` 仍为当前最新 Release（含 AGENTS.md 上一版）；仓库 main 的 AGENTS.md/README/PUBLISHING_CHECKLIST/本审核为更新版（含“打 tag 需主确认”规则）。
+- **文档/包状态**：本轮仅更新仓库文档并提交/推送（`docs:` 提交），**未打新 tag、未更新 Release 附件、未重建 Release zip**（因此 Release zip 仍为 21:24 版 AGENTS；待主人确认是否以新 tag 发布、替换 v0.12.2 附件，或仅保留仓库更新）。如主人确认更新 Release，再按 §6/§12 流程重建 zip/更新 SHA 并发布/替换，同时记录新校验值。
+- **合规**：文档改动不涉及第三方代码/素材/许可证；仓库/历史/包敏感扫描继续为真实命中 0；本轮提交身份仍为 `TsumireNyaOfficial`。
