@@ -1,4 +1,5 @@
-// v0.12.1 RealTimeMaskPainter GPU 合成（Editor-only hidden shader；Built-in 管线，线性 RT 原始字节运算以对齐 CPU 参考实现）。
+// v0.12.2 RealTimeMaskPainter GPU 合成（Editor-only hidden shader；Built-in 管线，线性 RT 原始字节运算以对齐 CPU 参考实现）。
+// v0.12.2：BASE/LAYER/TRANSFORM 的输出像素→画布像素映射改为整数精确公式（与 CPU 一致），修复 2048→768 预览约 8 万像素采样偏 1 格。
 // Pass 0：把底图画布（RGBA，linear 上传）按「输出区域 = bbox 画布坐标」放入输出 RT；区域外透明。
 // Pass 1：把一层图层（straight RGBA，linear）按 bounds 叠到 backdrop 上，支持分离型混合模式 + 不透明度（与 CPU MaskBlend 同公式）。
 //         变换中（_UseTransform=1）：按统一变换的层目标中心/尺寸/角度逆采样源层 4-tap 预乘双线性，实现画布/场景实时预览。
@@ -38,11 +39,21 @@ Shader "Hidden/MaskPainterCompose"
             float4 _OutRes;
             float4 _BBoxOrigin;
             float4 _CanvasSize;
+            // v0.12.2：整数精确输出像素→画布像素映射（等价 CPU: min + (2*px+1)*bw/(2*tw)），
+            // 避免浮点除法在整数边界少 1 像素（旧版在 2048→768 预览时约 8 万像素采样偏 1 格）。
+            float2 CanvasPixelCenter(float2 uv)
+            {
+                int2 oi = int2(floor(uv * _OutRes.xy + 0.0001));
+                oi = clamp(oi, int2(0, 0), int2((int)_OutRes.x - 1, (int)_OutRes.y - 1));
+                int bw = (int)(_OutSize.x + 0.5), bh = (int)(_OutSize.y + 0.5);
+                int ow = (int)(_OutRes.x + 0.5), oh = (int)(_OutRes.y + 0.5);
+                int cx = (int)(_BBoxOrigin.x + 0.5) + ((2 * oi.x + 1) * bw) / (2 * ow);
+                int cy = (int)(_BBoxOrigin.y + 0.5) + ((2 * oi.y + 1) * bh) / (2 * oh);
+                return float2(cx, cy) + 0.5;
+            }
             float4 frag(v2f_img i) : SV_Target
             {
-                float2 pix = floor(i.uv * _OutRes.xy) + 0.5;
-                float2 uv2 = pix / _OutRes.xy;
-                float2 px = floor(_BBoxOrigin.xy + uv2 * _OutSize.xy) + 0.5;
+                float2 px = CanvasPixelCenter(i.uv);
                 float2 cuv = px / max(_CanvasSize.xy, float2(1.0, 1.0));
                 if (cuv.x < 0.0 || cuv.x >= 1.0 || cuv.y < 0.0 || cuv.y >= 1.0) return float4(0, 0, 0, 0);
                 return tex2D(_MainTex, cuv);
@@ -71,6 +82,16 @@ Shader "Hidden/MaskPainterCompose"
             float4 _TfSize;
             float4 _SrcSize;
             float _TfAngle;
+            float2 CanvasPixelCenter(float2 uv)
+            {
+                int2 oi = int2(floor(uv * _OutRes.xy + 0.0001));
+                oi = clamp(oi, int2(0, 0), int2((int)_OutRes.x - 1, (int)_OutRes.y - 1));
+                int bw = (int)(_OutSize.x + 0.5), bh = (int)(_OutSize.y + 0.5);
+                int ow = (int)(_OutRes.x + 0.5), oh = (int)(_OutRes.y + 0.5);
+                int cx = (int)(_BBoxOrigin.x + 0.5) + ((2 * oi.x + 1) * bw) / (2 * ow);
+                int cy = (int)(_BBoxOrigin.y + 0.5) + ((2 * oi.y + 1) * bh) / (2 * oh);
+                return float2(cx, cy) + 0.5;
+            }
 
             float3 blendCh(float cb, float cs, int id)
             {
@@ -111,9 +132,7 @@ Shader "Hidden/MaskPainterCompose"
             float4 frag(v2f_img i) : SV_Target
             {
                 float4 dst = tex2D(_Backdrop, i.uv);
-                float2 pix = floor(i.uv * _OutRes.xy) + 0.5;
-                float2 uv2 = pix / _OutRes.xy;
-                float2 px = floor(_BBoxOrigin.xy + uv2 * _OutSize.xy) + 0.5;
+                float2 px = CanvasPixelCenter(i.uv);
                 float4 src = float4(0, 0, 0, 0);
                 if (_UseTransform > 0.5)
                 {
@@ -204,11 +223,19 @@ Shader "Hidden/MaskPainterCompose"
             float4 _TfCenter;
             float4 _TfSize;
             float _TfAngle;
+            float2 CanvasPixelCenter(float2 uv)
+            {
+                int2 oi = int2(floor(uv * _OutRes.xy + 0.0001));
+                oi = clamp(oi, int2(0, 0), int2((int)_OutRes.x - 1, (int)_OutRes.y - 1));
+                int bw = (int)(_OutSize.x + 0.5), bh = (int)(_OutSize.y + 0.5);
+                int ow = (int)(_OutRes.x + 0.5), oh = (int)(_OutRes.y + 0.5);
+                int cx = (int)(_BBoxOrigin.x + 0.5) + ((2 * oi.x + 1) * bw) / (2 * ow);
+                int cy = (int)(_BBoxOrigin.y + 0.5) + ((2 * oi.y + 1) * bh) / (2 * oh);
+                return float2(cx, cy) + 0.5;
+            }
             float4 frag(v2f_img i) : SV_Target
             {
-                float2 pix = floor(i.uv * _OutRes.xy) + 0.5;
-                float2 uv2 = pix / _OutRes.xy;
-                float2 p = _BBoxOrigin.xy + uv2 * _OutSize.xy;
+                float2 p = CanvasPixelCenter(i.uv);
                 float2 d = p - _TfCenter.xy;
                 float a = -_TfAngle;
                 float c = cos(a), s = sin(a);

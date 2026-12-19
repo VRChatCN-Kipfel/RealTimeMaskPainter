@@ -26,7 +26,11 @@ namespace Yuwanovo.MaskPainter
             NewAnchor = 1,
             Anchor = 2,
             HandleIn = 3,
-            HandleOut = 4
+            HandleOut = 4,
+            // v0.12.2：拖动已有锚点拉出/调整对称曲线手柄（PS 钢笔语义）；Ctrl+拖动仍为移动锚点（Anchor）。
+            AnchorCurve = 5,
+            // v0.12.2：直接拖动闭合路径的某一段曲线（含最后一段）调整曲率。
+            Segment = 6
         }
 
         private sealed class PenAnchor
@@ -42,6 +46,7 @@ namespace Yuwanovo.MaskPainter
         private const float PenSnapPixels = 14f;
         private const float PenAnchorHitPixels = 8f;
         private const float PenHandleHitPixels = 7f;
+        private const float PenSegmentHitPixels = 6f;
 
         private MaskTool _tool = MaskTool.Brush;
         private int _wandTolerance = 32;
@@ -66,12 +71,16 @@ namespace Yuwanovo.MaskPainter
         private PenDragKind _penDragKind = PenDragKind.None;
         private int _penDragContour = -1;
         private int _penDragAnchor = -1;
+        private int _penDragSegment = -1;
         private Vector2 _penDragOffset;
         private Rect _penDrawRect;
+        private Vector2 _penDragStartUv;
         private Vector2 _penDragStartPos;
         private Vector2 _penDragStartIn;
         private Vector2 _penDragStartOut;
         private bool _penDragStartSmooth = true;
+        private Vector2 _penDragSegAIn, _penDragSegAOut, _penDragSegBIn, _penDragSegBOut;
+        private bool _penDragSegASmooth = true, _penDragSegBSmooth = true;
         private bool _penDragWasNewAnchor;
         private bool _penUndoPushed;
 
@@ -102,7 +111,8 @@ namespace Yuwanovo.MaskPainter
             UpdateHudTick();
             UpdateAutoSaveTick();
             TrimUndoIfSettingsChanged();
-            FlushRealtimePreviewPending();
+            OnEditorUpdatePreviewTick();
+            if (_strokeActive) return; // 笔画拖动期间跳过选区蚂蚁线重建/额外重绘，避免 10Hz 叠加卡顿
             if (!_hasSelection) return;
             // 聚焦/鼠标悬停时 10Hz；失焦且无悬停时降频到 4Hz：既不冻结观感，也减少后台空转。
             bool engaged = EditorWindow.focusedWindow == this || EditorWindow.mouseOverWindow == this;
@@ -276,8 +286,8 @@ namespace Yuwanovo.MaskPainter
         private void DrawPenToolOptions()
         {
             EditorGUILayout.LabelField("钢笔（贝塞尔）", EditorStyles.boldLabel);
-            EditorGUILayout.LabelField("左键单击=角点；按住拖动=平滑点（拉出方向手柄）。点击起点=吸附闭合（最后锚点与起点重合时，闭合手势可继续拖动最后锚点）；闭合后仍可拖动任意锚点/手柄，重合时优先最后/顶层锚点。", EditorStyles.wordWrappedMiniLabel);
-            EditorGUILayout.LabelField("Alt+点击锚点=只收回出方向手柄；Alt+拖手柄=只动该侧；Esc=取消拖动/未闭合路径；Ctrl+Enter=合并转选区。", EditorStyles.wordWrappedMiniLabel);
+            EditorGUILayout.LabelField("单击=角点；按住拖动=平滑点（拉出对称手柄）。点击起点=吸附闭合。闭合后：拖动锚点/重合点=拉出或调整对称手柄（弯曲相邻段，含最后一段）；Ctrl+拖动锚点=移动锚点；直接拖动路径段=弯曲该段曲线。", EditorStyles.wordWrappedMiniLabel);
+            EditorGUILayout.LabelField("Alt+点击锚点=只收回出方向手柄；Alt+拖手柄=只调该侧；Esc=取消拖动/未闭合路径；Ctrl+Enter=合并转选区。", EditorStyles.wordWrappedMiniLabel);
             if (_penContours.Count > 0 || _penCurrent.Count > 0)
             {
                 EditorGUILayout.LabelField("路径：" + _penContours.Count + " 条闭合 / 当前 " + _penCurrent.Count + " 个锚点", EditorStyles.miniLabel);
@@ -303,7 +313,15 @@ namespace Yuwanovo.MaskPainter
         private void EnsureBasePixels()
         {
             if (_maskW <= 0 || _maskH <= 0) return;
-            if (_basePixels != null && _basePixels.Length == _maskW * _maskH) return;
+            if (_basePixels != null && _basePixels.Length == _maskW * _maskH)
+            {
+                // 导入图片/工程内嵌/PSD 底图：保持，不用目标贴图覆盖。
+                if (_baseSource == BaseSourceKind.ImportedImage) return;
+                // 透明底图（空白文档）：保持。
+                if (_baseSource == BaseSourceKind.None) return;
+                // 贴图底图：必须来自当前所选贴图，缓存不匹配时重读（避免切图/恢复后底图不随所选贴图）。
+                if (_baseSource == BaseSourceKind.TargetTexture && _basePixelsFor == _targetTexture) return;
+            }
             _basePixels = new Color32[_maskW * _maskH];
             if (_targetTexture != null)
             {
@@ -468,9 +486,11 @@ namespace Yuwanovo.MaskPainter
             return new Vector2(Mathf.Clamp01(u), Mathf.Clamp01(v));
         }
 
-        private void HandlePenMouseDown(Vector2 uv, Vector2 mouse, Rect draw, bool altDown = false)
+        private void HandlePenMouseDown(Vector2 uv, Vector2 mouse, Rect draw, bool altDown = false, bool ctrlDown = false)
         {
             _penDrawRect = draw;
+            _penDragStartUv = uv;
+            _penDragSegment = -1;
 
             // 点击靠近起点锚点（有至少 2 个锚点）时自动吸附闭合，不需要精确重合
             // 按住 Alt 时优先做“打断锚点手柄”，不触发闭合。
@@ -493,7 +513,9 @@ namespace Yuwanovo.MaskPainter
                         {
                             int li = closed.Count - 1;
                             PenAnchor a = closed[li];
-                            _penDragKind = PenDragKind.Anchor;
+                            // 普通拖动（未按 Ctrl）：拉出/调整最后锚点的对称手柄来弯曲最后一段曲线；
+                            // Ctrl+拖动：移动最后锚点（保持 v0.12.1 的“最后锚点可拖动”移动能力）。
+                            _penDragKind = ctrlDown ? PenDragKind.Anchor : PenDragKind.AnchorCurve;
                             _penDragContour = c;
                             _penDragAnchor = li;
                             _penDragOffset = a.pos - uv;
@@ -528,7 +550,8 @@ namespace Yuwanovo.MaskPainter
             PenDragKind hitKind;
             if (HitTestPen(draw, mouse, out hitContour, out hitAnchor, out hitKind))
             {
-                _penDragKind = hitKind;
+                // 拖动锚点（普通）= 拉出/调整对称曲线手柄（PS 钢笔语义）；Ctrl+拖动锚点 = 移动锚点。
+                _penDragKind = (hitKind == PenDragKind.Anchor && !ctrlDown) ? PenDragKind.AnchorCurve : hitKind;
                 _penDragContour = hitContour;
                 _penDragAnchor = hitAnchor;
                 PenAnchor anchor = GetPenAnchor(hitContour, hitAnchor);
@@ -543,6 +566,37 @@ namespace Yuwanovo.MaskPainter
                 _penDragWasNewAnchor = false;
                 _penUndoPushed = false;
                 return;
+            }
+
+            // v0.12.2：未命中锚点/手柄时，若已闭合路径的某一段（含最后一段）在命中范围内，
+            // 拖动该段来弯曲曲线（否则会错误地开始新路径/新增锚点）。
+            if (_penCurrent.Count == 0)
+            {
+                int segContour;
+                int segIndex;
+                if (HitTestPenSegment(draw, mouse, out segContour, out segIndex))
+                {
+                    _penDragKind = PenDragKind.Segment;
+                    _penDragContour = segContour;
+                    _penDragSegment = segIndex;
+                    _penDragAnchor = segIndex;
+                    List<PenAnchor> list = _penContours[segContour];
+                    PenAnchor sa = list[segIndex];
+                    PenAnchor sb = list[(segIndex + 1) % list.Count];
+                    _penDragSegAIn = sa.inHandle;
+                    _penDragSegAOut = sa.outHandle;
+                    _penDragSegASmooth = sa.smooth;
+                    _penDragSegBIn = sb.inHandle;
+                    _penDragSegBOut = sb.outHandle;
+                    _penDragSegBSmooth = sb.smooth;
+                    _penDragStartPos = sa.pos;
+                    _penDragStartIn = sa.inHandle;
+                    _penDragStartOut = sa.outHandle;
+                    _penDragStartSmooth = sa.smooth;
+                    _penDragWasNewAnchor = false;
+                    _penUndoPushed = false;
+                    return;
+                }
             }
 
             var newAnchor = new PenAnchor
@@ -576,7 +630,9 @@ namespace Yuwanovo.MaskPainter
             _penDragKind = PenDragKind.None;
             _penDragContour = -1;
             _penDragAnchor = -1;
+            _penDragSegment = -1;
             _penDragOffset = Vector2.zero;
+            _penDragStartUv = Vector2.zero;
             _penDragWasNewAnchor = false;
             _penUndoPushed = false;
         }
@@ -651,6 +707,21 @@ namespace Yuwanovo.MaskPainter
                     int index = _penCurrent.IndexOf(anchor);
                     if (index >= 0) _penCurrent.RemoveAt(index);
                 }
+                else if (_penDragKind == PenDragKind.Segment && _penDragContour >= 0 && _penDragContour < _penContours.Count)
+                {
+                    List<PenAnchor> list = _penContours[_penDragContour];
+                    if (list != null && list.Count > 0 && _penDragSegment >= 0 && _penDragSegment < list.Count)
+                    {
+                        PenAnchor sa = list[_penDragSegment];
+                        PenAnchor sb = list[(_penDragSegment + 1) % list.Count];
+                        sa.inHandle = _penDragSegAIn;
+                        sa.outHandle = _penDragSegAOut;
+                        sa.smooth = _penDragSegASmooth;
+                        sb.inHandle = _penDragSegBIn;
+                        sb.outHandle = _penDragSegBOut;
+                        sb.smooth = _penDragSegBSmooth;
+                    }
+                }
                 else if (anchor != null)
                 {
                     anchor.pos = _penDragStartPos;
@@ -718,6 +789,57 @@ namespace Yuwanovo.MaskPainter
             if (_penDragKind == PenDragKind.Anchor)
             {
                 anchor.pos = new Vector2(Mathf.Clamp01(uv.x + _penDragOffset.x), Mathf.Clamp01(uv.y + _penDragOffset.y));
+            }
+            else if (_penDragKind == PenDragKind.AnchorCurve)
+            {
+                // 普通拖动锚点/闭合重合点：拉出或调整对称方向手柄，从而弯曲进入/离开该锚点的曲线（含闭合最后一段）。
+                Vector2 mouse = UvToCanvas(_penDrawRect, uv);
+                Vector2 anchorCanvas = UvToCanvas(_penDrawRect, anchor.pos);
+                if (Vector2.Distance(mouse, anchorCanvas) > 1.5f)
+                {
+                    Vector2 handle = uv - anchor.pos;
+                    anchor.outHandle = handle;
+                    if (breakSymmetry)
+                    {
+                        anchor.inHandle = Vector2.zero;
+                        anchor.smooth = false;
+                    }
+                    else
+                    {
+                        anchor.inHandle = -handle;
+                        anchor.smooth = true;
+                    }
+                }
+            }
+            else if (_penDragKind == PenDragKind.Segment)
+            {
+                // 直接拖动曲线段（含闭合最后一段）：同步平移该段两端控制点；直线段拖动时拉出平滑曲线。
+                if (_penDragContour >= 0 && _penDragContour < _penContours.Count)
+                {
+                    List<PenAnchor> list = _penContours[_penDragContour];
+                    if (list != null && list.Count > 0 && _penDragSegment >= 0 && _penDragSegment < list.Count)
+                    {
+                        PenAnchor sa = list[_penDragSegment];
+                        PenAnchor sb = list[(_penDragSegment + 1) % list.Count];
+                        Vector2 delta = uv - _penDragStartUv;
+                        Vector2 baseOutA = _penDragSegAOut;
+                        Vector2 baseInB = _penDragSegBIn;
+                        if (baseOutA.sqrMagnitude < 1e-10f && baseInB.sqrMagnitude < 1e-10f)
+                        {
+                            // 直线段：先给两端各 1/3 的共线控制点（形状仍是直线），再整体随光标平移。
+                            Vector2 d = sb.pos - sa.pos;
+                            baseOutA = d / 3f;
+                            baseInB = -d / 3f;
+                        }
+                        Vector2 move = delta * (4f / 3f);
+                        Vector2 outA = baseOutA + move;
+                        Vector2 inB = baseInB + move;
+                        sa.outHandle = outA;
+                        sb.inHandle = inB;
+                        if (sa.smooth) sa.inHandle = -outA;
+                        if (sb.smooth) sb.outHandle = -inB;
+                    }
+                }
             }
             else if (_penDragKind == PenDragKind.HandleOut)
             {
@@ -818,6 +940,57 @@ namespace Yuwanovo.MaskPainter
             }
         }
 
+        /// <summary>命中已闭合路径的曲线段（含最后一段/闭合段）：未命中锚点/手柄时，用于直接拖动曲线段调整曲率。</summary>
+        private bool HitTestPenSegment(Rect draw, Vector2 mouse, out int contour, out int segment)
+        {
+            contour = -1;
+            segment = -1;
+            float best = 0f;
+            bool found = false;
+            // 后画的路径 / 最后一段优先（重合时取顶层、最后一段）。
+            for (int c = _penContours.Count - 1; c >= 0; c--)
+            {
+                List<PenAnchor> list = _penContours[c];
+                if (list == null || list.Count < 2) continue;
+                int n = list.Count;
+                for (int s = n - 1; s >= 0; s--)
+                {
+                    PenAnchor a = list[s];
+                    PenAnchor b = list[(s + 1) % n];
+                    Vector2 p0 = a.pos, p1 = b.pos;
+                    Vector2 c1 = p0 + a.outHandle;
+                    Vector2 c2 = p1 + b.inHandle;
+                    bool curved = a.outHandle.sqrMagnitude > 1e-10f || b.inHandle.sqrMagnitude > 1e-10f;
+                    const int steps = 16;
+                    Vector2 prev = UvToCanvas(draw, p0);
+                    for (int i = 1; i <= steps; i++)
+                    {
+                        Vector2 uv = curved ? EvaluateCubic(p0, c1, c2, p1, i / (float)steps) : Vector2.Lerp(p0, p1, i / (float)steps);
+                        Vector2 cur = UvToCanvas(draw, uv);
+                        float d = DistancePointSegment(mouse, prev, cur);
+                        if (d <= PenSegmentHitPixels && (!found || d < best - 0.5f))
+                        {
+                            found = true;
+                            best = d;
+                            contour = c;
+                            segment = s;
+                        }
+                        prev = cur;
+                    }
+                }
+            }
+            return found;
+        }
+
+        private static float DistancePointSegment(Vector2 p, Vector2 a, Vector2 b)
+        {
+            Vector2 ab = b - a;
+            float len2 = ab.sqrMagnitude;
+            if (len2 <= 1e-8f) return Vector2.Distance(p, a);
+            float t = Mathf.Clamp01(Vector2.Dot(p - a, ab) / len2);
+            return Vector2.Distance(p, a + ab * t);
+        }
+
         /// <summary>
         /// Alt+点击锚点：按 Photoshop 的行为，只收回“出方向”手柄（向前延伸的那根），
         /// 保留“入方向”手柄，因此进入该锚点的已有曲线形状不变。
@@ -850,7 +1023,7 @@ namespace Yuwanovo.MaskPainter
             _penCurrent.Clear();
             ResetPenDrag();
             RebuildPenOverlay();
-            SetStatus("路径已闭合；仍可拖动任意锚点/手柄（包括最后/重合锚点），Ctrl+Enter 转为选区（可继续画其它路径再合并）。", MessageType.Info);
+            SetStatus("路径已闭合；拖动锚点/重合点=拉出或调整曲线手柄（含最后一段），Ctrl+拖动锚点=移动，直接拖动路径段=弯曲该段；Ctrl+Enter 转为选区（可继续画其它路径再合并）。", MessageType.Info);
             Repaint();
         }
 

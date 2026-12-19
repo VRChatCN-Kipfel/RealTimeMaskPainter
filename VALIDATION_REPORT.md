@@ -1,8 +1,8 @@
-# 验证报告 — RealTimeMaskPainter v0.12.1
+# 验证报告 — RealTimeMaskPainter v0.12.2
 
-- 日期：2026-12-19（v0.12.0 最终回归 16:48–16:51 +08:00；v0.12.1 修复回归 16:55–17:40 +08:00）
+- 日期：2026-12-19（v0.12.0 最终回归 16:48–16:51 +08:00；v0.12.1 修复回归 16:55–17:40 +08:00；v0.12.2 性能/钢笔/底图回归 19:43–21:15 +08:00）
 - 环境：Windows 10 64-bit；Unity **2022.3.22f1**（工程 `<local-unity-project>`，Built-in 管线，Linear，场景 `Assets/5-31-1.unity`）；CPU i5-14600KF（20 线程）；GPU AMD Radeon RX 6900 XT 16 GB（D3D11，Shader Model 5.0）；Photoshop 2023 24.5.0（仅对照/夹具）。显示器 125% 缩放。
-- 交付物：`RealTimeMaskPainter_v0.12.1.unitypackage`（43 个 Editor 代码文件 + `LICENSE.md` + `THIRD_PARTY_NOTICES.md` + `.meta`，含 `Psd/`、`Shaders/`）、源码目录、zip、公开文档与许可声明。
+- 交付物：`RealTimeMaskPainter_v0.12.2.unitypackage`（43 个 Editor 代码文件 + `LICENSE.md` + `THIRD_PARTY_NOTICES.md` + `.meta`，含 `Psd/`、`Shaders/`）、源码目录、zip、公开文档与许可声明。
 - 构建：离线 `compile_check`（Unity 自带 Roslyn + netstandard 2.1）0 error；Unity 编辑器编译 0 error；剩余仅非阻断 warning（旧字段未使用、PSD 内一处未使用变量、PSD 报告已知项）。
 
 > 开发期探针位于 `Assets/Editor/MaskPainterDev/`，最终交付前已全部删除；生产自检保留在插件菜单。原始 PSD/截图/日志在 `<internal-evidence>/`，PSD 独立验证证据见 `<internal-evidence>/psd_codec/`（随 `PSD_CODEC_REPORT.md` 引用）。
@@ -11,7 +11,69 @@
 
 ---
 
-## 0. v0.12.1 修复验证（本次，相对 v0.12.0）
+## 0. v0.12.2 修复/优化验证（本次，相对 v0.12.1）
+
+> 开发期探针 `V0122PerfProbe.cs` / `V0122VerifyProbe.cs` / `V0122Pen2Probe.cs` / `V0122BreakProbe.cs` / `V0122DiagProbe.cs` / `V0122Demo.cs`（已按交付流程清理）；原始证据在 `<internal-evidence>/v0122_*`（`final_perf.txt`、`baseline_perf.txt`、`final_verify.txt`、`final_pen_base.txt`、`final_selftest.txt` 与 7 张实拍，**不随公开包分发**）。实拍含用户工程贴图/窗口内容，仅内部证据；下文只引用数值与文件名。
+
+### 0.1 画笔快速滑动卡顿/间断优化
+
+| 项目 | 基线（v0.12.1 构建） | 优化后（v0.12.2） |
+|---|---|---|
+| 1a 用户文档副本（2048²、2 层、选区 14643px、实时预览开）快速笔划 12 事件 | avg **48.4ms** / med 43.6 / p95 65.1 / max 65.1；总计 580.7ms | avg **3.7ms** / med 3.9 / p95 5.2 / max 5.2；总计 44.1ms（≈13×） |
+| 1b 无选区 + 实时预览，16 事件（跳跃约 180–220px） | avg 49.0ms / p95 60.7 / max 60.7 | avg **4.5ms** / p95 7.0 / max 7.0 |
+| 1c 无选区、关实时预览 | avg 47.5ms / p95 63.3 | avg 6.5ms / p95 23.4（含一次性 GC/系统抖动） |
+| 1e 最坏：每事件 PaintAt + 强制实时全量刷新（8 事件） | avg 38.4ms / p95 41.4 | avg **6.3ms** / p95 10.1 |
+| 1d 组件：画布全量预览 / 实时全量 | 56.8ms / 0.6ms（缓存命中 24.5 / 0.1） | 29.7ms / 0.7ms（缓存命中 6.7 / 0.0）；拖动期间不再每事件走全量 |
+| 连续性：画笔 r=24，一次跳跃 100/200/300/600/1000/1600 画布 px（沿 40 采样点） | 100px：40/40；200px：**5/40**（内段 25/25 空白）；300/600/1000/1600：**3/2/1/1** 个非零 | 全部 6 档：**40/40 非零、内段空白 0/25、midAlpha=255**；单次耗时 32–50ms（仅最大跳跃的一次性插值成本） |
+| 真实鼠标快速横滑（6 步 × 8ms，约 0.7 画布宽，画笔 r=26） | 2 个孤立点：nonzero=100、span=1617、zeroRuns=1、**maxZeroRun=1517px**、中心 alpha 采样 1 | **连续笔迹**：nonzero=1570、span=1570、zeroRuns=0、maxZeroRun=0、中心 alpha 连续（8→255）；截图 `v0122_brush_real_mouse.png`（内部） |
+| 增量预览正确性（4 种显示模式 + 选区；768² 预览，2048² 文档） | — | 增量 vs 全量 CPU max=1；增量 vs 全量 GPU max=1；CPU vs GPU max=1（修复映射后） |
+| 实时预览增量正确性（1024²、7 材质槽、2 层） | — | 增量 vs 全量 CPU/GPU max=1；changedPx=21095 |
+| GPU 整数像素映射修复（`Direct GPU base-only` vs 画布最近邻） | 旧版 2048→768：约 80,320 像素偏 1 格（最大 141，采样 (103,0) gpu=140/base=136） | 修复后 **diffPx=0、max=0**；合成坐标测试 (0,0)/(1,0)/(103,0)/(767,767) 全部精确命中 |
+
+实现摘要：`PaintUV` 取消 `dist > radius*6` 截断改为任意长度连续插值（步距 `radius*0.2`，上限 4096 步）；`MaskPainterBrush` 径向 alpha LUT + 快路径（逐字节等价，`BrushSelectionClip` 仍 PASS）；拖动期间 `UpdateStrokePreviewIncremental` 只重算笔段 bbox 预览像素并 `SetPixels32(x,y,w,h)` 局部上传；`UpdateRealtimeIncremental`/`ApplyRealtimeIncrementalDirty` 合并脏区（50ms 节流），松手 `OnStrokeEnded` 后约 40ms 全量 GPU 刷新；笔画期间 `OnEditorUpdate` 跳过选区蚂蚁线重建重绘；`MaskPainterCompose.shader` BASE/LAYER/TRANSFORM 改用整数像素映射 `min+(2p+1)*bw/(2*out)` 与 CPU 一致。
+
+### 0.2 钢笔：拖动锚点/重合点拉手柄调曲线 + 直接拖段弯曲线
+
+开发探针 `V0122Pen2Probe` **13/13 PASS**：
+
+| 场景 | 结果 |
+|---|---|
+| 拖动平滑闭合路径最后锚点（普通拖） | `dragKind=AnchorCurve`；锚点位置不变；out=(-0.030,0.090)→(0.050,0.090)，对称 in 同步；最后一段中点 (0.441,0.436)→(0.471,0.436)；undo +1 |
+| `Ctrl+拖动` 最后锚点 | `dragKind=Anchor`；位置 (0.750,0.550)→(0.790,0.520)；手柄不变；undo +1 |
+| 拖首锚点入手柄 | `HandleIn`；in 改变；最后一段中点变化 |
+| 拖最后一段中点 | `dragKind=Segment`、seg=2；current 0→0（**不新增锚点**）；A/C 锚点位置不变；中点 (0.441,0.436)→(0.491,0.486)；undo +1 |
+| 段拖动中 Esc 取消 | 两端手柄恢复原值 |
+| 直线闭合段：拖段 | 拉出 C.out=(-0.223,-0.003)、A.in=(0.143,0.163)；中点移动；锚点位置不变 |
+| 直线角点闭合段：拖最后锚点 | `AnchorCurve`；C.out=(-0.030,0.110)、C.in=(0.030,-0.110)；位置不变；最后段变曲线 |
+| 首尾重合（C=A=(0.20,0.30)）：拖重合点 | `AnchorCurve` idx=2（最后锚点）；A/C 位置不变；C.out=(0.080,-0.080)；最后一段中点改变（形成回环曲线） |
+| 首尾重合：`Ctrl+拖动` 重合点 | `Anchor` idx=2；A=(0.200,0.300) 不动、C=(0.150,0.340)；移动最后锚点 |
+| 首尾重合：拖 C.outHandle | `HandleOut`；C.out=(-0.070,-0.020)；最后段中点变化 |
+| `Alt+点击` 锚点 | 出方向手柄归零、`dragKind=None`（原收回手柄行为保持） |
+
+真实鼠标（窗口实拍 + `PenLog`）：
+- 拖动最后锚点 C：`c2 p=(0.700,0.650) in=(-0.024,-0.038) out=(0.024,0.038)`，undo 4→5；截图 `v0122_pen_real_anchor_curve.png`。
+- 拖动最后一段中点：A/C 位置 `(0.250,0.300)/(0.700,0.650)` 不变；A.in=(0.029,-0.037)/A.out=(-0.029,0.037)、C.in=(-0.053,-0.002)/C.out=(0.053,0.002)；current=0；undo 5→6；截图 `v0122_pen_real_segment_curve.png`。
+- 首尾重合（手动令 C=A=(0.250,0.300)，模拟最后锚点拖回起点）：真实鼠标拖重合点 → A/C 位置不变、C.in=(-0.055,-0.039)/C.out=(0.055,0.039)、undo 4→5，形成闭合回环；截图 `v0122_pen_real_coincident.png`。
+
+### 0.3 选贴图底图
+
+- 开发探针 `V0122Pen2Probe`（BASE 3/3 PASS）：A→B→A 切换 `target=1_tuned_195219`、`baseSource=TargetTexture`、`basePixelsFor=目标`、`baseVsTextureDiffPx=0`；底图被替换为导入图片（`ImportedImage`）后再选当前贴图 → 恢复 `TargetTexture`、diff=0；在 A 上编辑（含 2 层）→ B → A → 图层像素保留且底图=A diff=0。
+- 真实鼠标点左侧贴图列表：从 `1_tuned_195219` 切到 `kipfel_hair_mask_outline` → `target=kipfel_hair_mask_outline`、`baseSource=TargetTexture`、`basePixelsFor=kipfel_hair_mask_outline`、`diff=0 max=0`（截图 `v0122_base_ui.png` 为切换前）。
+- 说明：同贴图早退分支仅在“底图非所选贴图/缓存不匹配”时触发；底图已是所选贴图时点击无副作用；不同贴图切换走 `ForceBaseFromSelectedTexture` 强制重建底图（保留图层）。
+
+### 0.4 未重跑 / 未自动化（如实）
+
+- v0.12.2 未重跑 v0.12.0 的 PSD/Project/Image/Undo/Flow/GPU/PSD-Ext/Dialog 探针（源码已按交付流程删除）；本次改动集中在画笔写回/预览、钢笔输入、贴图/底图读取与 GPU 整数映射；生产自检 23+6 项与 v0.12.2 探针覆盖回归；PSD codec 11 文件未改。
+- 真实鼠标拖拽覆盖：画笔快速横滑、钢笔锚点/最后段/重合点、贴图列表点击；未自动化：长按连续多笔、超大半径（>200px）下的帧率采样、真实文件对话框。
+
+### 0.5 生产自检回归
+
+- `实时蒙版绘制/自检（不改材质）`：**PASS**（23 项，含 `Brush`/`BrushColor`/`BrushSegment`/`BrushSelectionClip` 边界 a=128 精确通过）。
+- `实时蒙版绘制/自检 v0.12（PSD/GPU/HUD/混合）`：**PASS（6/6）**。
+
+---
+
+## 0A. v0.12.1 修复验证（相对 v0.12.0）
 
 > 开发期探针 `Assets/Editor/MaskPainterDev/V0121Probe.cs`（已按交付流程清理）；原始证据与 3 张实拍在 `<internal-evidence>/v0121_*`。截图均为本项目自绘合成测试图案（无用户/第三方美术、无本机路径），仅作内部证据、**不随公开包分发**。
 
@@ -46,10 +108,13 @@
 
 ## 1. 自动化测试结果总览（最终代码状态）
 
-> 下表 v0.12.0 探针结果为 v0.12.0 交付时记录；v0.12.1 回归新增 `V0121Probe` 26 项与两套生产自检重跑 PASS（见 §0）；v0.12.0 探针源码已清理，未重跑。
+> 下表 v0.12.0/0.12.1 探针结果为当次交付记录；v0.12.2 回归新增 `V0122PerfProbe`/`V0122VerifyProbe`/`V0122Pen2Probe`（见 §0）与两套生产自检重跑 PASS；v0.12.0/0.12.1 探针源码已清理，未重跑。
 
 | 测试 | 结果 | 覆盖/备注 |
 |---|---|---|
+| `V0122PerfProbe`（v0.12.2 新增） | **PASS（基线/优化对比 + 6 档连续性）** | 用户文档副本 2048²/2 层/选区/实时预览：1a avg 48.4→3.7ms、1b 49.0→4.5ms、1e 38.4→6.3ms；跳跃 100–1600px 连续性 40/40 非零（旧版 1–5/40）；见 §0.1 |
+| `V0122VerifyProbe`（v0.12.2 新增） | **PASS（6 项）** | 增量 vs 全量 GPU/CPU：4 显示模式 + 选区 max=1；松手后延迟全量刷新；实时预览增量 vs 全量 CPU/GPU max=1、changedPx=21095；见 §0.1 |
+| `V0122Pen2Probe`（v0.12.2 新增） | **PASS（钢笔 13/13 + 底图 3/3）** | 拖锚点拉手柄/Ctrl 移动/拖段/直线段/重合点/Alt 收手柄/段取消恢复；A→B→A 底图、同贴图恢复底图、缓存恢复；见 §0.2/§0.3 |
 | `V0121Probe`（v0.12.1 新增） | **PASS（26/26）** | 多图层/分组变换、旋转缩放、一步撤销/取消、图片作选中层底图（空/非空/多选/LoadMaskCopy）、保存中变换、变换中画布与场景实时预览 GPU==CPU、钢笔闭合/重合/闭合手势拖动与撤销 | 
 | 旧自检 `实时蒙版绘制/自检（不改材质）` | **PASS** | 23 项：画笔/颜色/线段/图层操作/保存/魔棒/选区组合/钢笔/选区填充/AA/叠加/清理等；不改材质/场景 |
 | 新自检 `实时蒙版绘制/自检 v0.12（PSD/GPU/HUD/混合）` | **PASS（6/6）** | 默认参数；26 混合键（20 分离 + 6 非分离；GPU=20）；PSD 往返（marker/base/隐藏/负坐标/像素/meta）；GPU 合成 vs CPU max=1；GPU 变换 vs CPU max=1；HUD 采样/格式化 |
@@ -70,7 +135,7 @@
 
 ## 2. 真实输入 / 交互验证
 
-> 说明：本节 v0.12.0 截图（`v012_*.png`）为作者内部验证证据，其中部分含用户/第三方美术或本机路径；v0.12.1 新增截图（`v0121_final_*.png`）为自绘合成测试图案、无用户/第三方素材与本机路径；**全部截图均不随公开包分发**（公开包不含任何截图）。截图编号仅用于溯源；如需公开演示图，请用自制测试素材重拍（见 `PUBLISHING_CHECKLIST.md`）。
+> 说明：本节 v0.12.0 截图（`v012_*.png`）为作者内部验证证据，其中部分含用户/第三方美术或本机路径；v0.12.1 新增截图（`v0121_final_*.png`）为自绘合成测试图案；v0.12.2 新增实拍（`v0122_brush_real_mouse.png`、`v0122_pen_real_anchor_curve.png`、`v0122_pen_real_segment_curve.png`、`v0122_pen_real_coincident.png`、`v0122_base_ui.png`）为真实插件窗口（含用户工程贴图/UI 文字，其中 `v0122_pen_before.png` 为空白画布自绘钢笔路径）；**全部截图均不随公开包分发**（公开包不含任何截图）。截图编号仅用于溯源；如需公开演示图，请用自制测试素材重拍（见 `PUBLISHING_CHECKLIST.md`）。
 
 | 项目 | 方法 | 结果 |
 |---|---|---|
@@ -78,6 +143,9 @@
 | 真实 `Ctrl+Shift+S` / `Ctrl+Alt+S` | 真实按键；按标题捕获弹窗 | 分别打开 `另存为` 弹窗（606×797 截图 `v012_saveas_dialog.png`）；关闭正常 |
 | 真实场景保存锁 + `Ctrl+S` | `LockSceneSave=true` → 快捷键绑定为空（`saveBinding=''`）→ 真实 `Ctrl+S` | 插件文件保存（哈希改变、`dirty=False`、`lastSaved=16:40:59`）；`sceneDirty=True`（未保存场景）；`lockActive=True`；`DemoRestore` 后 `lockActive=False`、绑定恢复 `Ctrl+S` |
 | 真实鼠标画笔 | 空白 1024² 文档，真实鼠标左键拖拽（12 步移动） | 画布出现黑色笔触；工具栏 `撤销 ×1/100`；`未保存更改`（截图 `v012_final_paint.png`） |
+| 真实鼠标快速横滑画笔（v0.12.2） | 2048² 测试文档、画笔 r=26；真实鼠标 6 步 × 8ms、约 0.7 画布宽（先点标题栏聚焦） | `StrokeAnalysis`：nonzero=1570、span=1570、zeroRuns=0、maxZeroRun=0、中心 alpha 连续；`撤销 ×1/100`；截图 `v0122_brush_real_mouse.png`（内部） |
+| 真实鼠标拖钢笔锚点/最后段/重合点（v0.12.2） | 1024² 测试文档，闭合 3 锚点路径；真实鼠标拖 C 锚点 → 拖最后段中点 → 重设首尾重合后拖重合点 | 拖锚点：pos 不变、C.in/out 对称 (−0.024,−0.038)/(0.024,0.038)、undo+1；拖段：A/C 位置不变、两端手柄改变、current=0、undo+1；重合点：pos 不变、形成回环曲线、undo+1；截图 `v0122_pen_real_*.png`（内部） |
+| 真实鼠标点贴图列表切图（v0.12.2） | 从 `1_tuned_195219` 真实点击 `kipfel_hair_mask_outline` 行（窗口 125% 缩放坐标换算） | `target=kipfel_hair_mask_outline`、`baseSource=TargetTexture`、`basePixelsFor=kipfel_hair_mask_outline`、`baseVsTextureDiffPx=0`；截图 `v0122_base_ui.png`（切换前，内部） |
 | 真实 `Alt+Z` 撤销 | 真实按键 | 状态 `已撤销：画笔`；`撤销 0/100`；笔触消失（截图 `v012_final_undo.png`）；`未保存更改` 保守保留 |
 | 真实 `Ctrl+Z` 说明 | 发送 Ctrl+Z 时测试脚本前置 Alt 解锁前台可能残留 Alt；插件撤销键为 **Alt+Z**，`Ctrl+Z` 归 Unity 场景撤销 | 文档/自检按 Alt+Z 说明；不宣称 Ctrl+Z 插件撤销 |
 | 真实鼠标点击 PSD 导图确认窗按钮 | `mouse_event` 对 Unity utility 窗口自动化 | **不稳定**（首次点击常只激活窗口；弹窗/按钮命中受前台/TOPMAX 影响）；改用窗口回调探针验证 `DoImport`/`Close`，截图确认布局；真实用户点击路径与 `OnGUI` Button 标准实现一致 |
@@ -164,11 +232,12 @@
 
 ## 6. 清理与交付检查
 
-- 已删除：`Assets/Editor/MaskPainterDev/`（全部探针/演示菜单，`DEBUG/V0121/*` 消失）、`Assets/MaskPainter/`（测试图片/PSD 副本/导出）、`MaskPainterProjects/`（测试工程/恢复点）、旧自检产生的空 `Assets/MaskPainter/Masks` 目录；以及临时打包脚本 `MaskPainterPackageTmp.cs`（含 `.meta`）。
+- 已删除：`Assets/Editor/MaskPainterDev/`（全部探针/演示菜单，`DEBUG/V0122/*` 消失）、`Assets/MaskPainter/`（测试图片/PSD 副本/导出/旧自检残留）、测试产生的 `MaskPainterProjects/` 自动保存；以及临时打包脚本 `MaskPainterPackageTmp.cs`（含 `.meta`）。
+- **用户数据保护**：测试开始前已备份用户原有 `MaskPainterProjects/Autosave/`（`autosave_9079566dd8f2_1.mpmask` 及其 `.bak`）；交付前已从备份恢复原文件并移除测试生成的其它 autosave/`.bak`（测试期间加载的是其副本）。未修改用户贴图/材质/PSD/场景。
 - 已清理 `MaskPainter.v012.*` EditorPrefs（测试目录/设置残留）；旧 `MaskPainter.*` 未动；窗口位置偏好保留（不影响功能）。
-- 清理后重新编译/刷新 0 error；旧自检 23 项 PASS、新自检 6 项 PASS；v0.12.1 开发探针 26/26 PASS（清理前）；`v012_final_open.png`/`v012_final_paint.png`/`v012_final_undo.png`（v0.12.0）与 `v0121_final_multi.png`/`v0121_final_image.png`/`v0121_final_pen.png`（v0.12.1）为干净工程实拍（内部证据，不随公开包分发）。
+- 清理后重新编译/刷新 0 error；旧自检 23 项 PASS、新自检 6 项 PASS；v0.12.2 探针（Perf/Verify/Pen2）与真实鼠标验证均在清理前完成；`v012_final_open.png`/`v012_final_paint.png`/`v012_final_undo.png`（v0.12.0）、`v0121_final_*.png`（v0.12.1）与 `v0122_*.png`（v0.12.2）为实拍（内部证据，不随公开包分发）。
 - 未保存场景：验证期间未执行 Unity 场景保存（`sceneDirty` 保持 True）；未改动 `用户已打开文档`（PS 验证只打开/关闭我们导出的文件；子代理证据称结束后仅原文档打开且未被改动）；未改用户贴图/材质/原始 PSD（PSD/图片导入均复制副本并哈希去重）。
-- 打包：`Editor/` 源码与工程一致（43 代码文件 + `LICENSE.md` + `THIRD_PARTY_NOTICES.md` 打进 v0.12.1 unitypackage，共 45 文件 + `.meta`）；公开 dist/zip 仅含源码、公开文档、许可声明与 unitypackage（**不含**截图、内部归档、内部证据清单、真实样例/参考源码）；SHA-256 清单见 dist `SHA256SUMS.txt`。
+- 打包：`Editor/` 源码与工程一致（43 代码文件 + `LICENSE.md` + `THIRD_PARTY_NOTICES.md` 打进 v0.12.2 unitypackage，共 45 文件 + `.meta`）；公开 dist/zip 仅含源码、公开文档、许可声明与 unitypackage（**不含**截图、内部归档、内部证据清单、真实样例/参考源码）；SHA-256 清单见 dist `SHA256SUMS.txt`。
 - 开源合规审核：详见 [LICENSE_AUDIT.md](LICENSE_AUDIT.md)（发现并整改：公开包移除含第三方/用户素材的截图、重写并补齐第三方声明与完整许可文本、unitypackage 内置许可、文档脱敏、内部证据/归档移出、发布清单与 `.gitignore`）。
 
 ---
@@ -177,7 +246,7 @@
 
 1. **真实外部文件拖入**（资源管理器→窗口）未做 OS 级验证；按钮兜底可用；管理员权限差异会导致 UIPI 阻止拖入（UI 提示已说明）。窗口内图层拖拽由旧版与代码路径覆盖；本轮未自动化。
 2. **真实鼠标点击 utility 弹窗按钮**（PSD 导入/导出/另存/设置）自动化不稳定；通过截图 + 回调探针验证；标准 IMGUI Button，无自定义输入劫持。真实鼠标画布拖拽/Alt+Z/Ctrl+S 系列已真实验证。
-3. **真实拖动变换手柄/多选图层列表**未自动化；多图层/分组变换数学、实时预览、确认、撤销/取消、GPU/CPU 对照与界面实拍已验证（`V0121Probe` + `v0121_final_multi.png`）；**真实鼠标拖动钢笔闭合路径最后锚点**已真实验证（§0.2）。图片作为选中层底图的多选/空层/非空层/取消/撤销均由探针 + 界面实拍验证，未自动化文件选择对话框。
+3. **真实拖动变换手柄/多选图层列表**未自动化；多图层/分组变换数学、实时预览、确认、撤销/取消、GPU/CPU 对照与界面实拍已验证（`V0121Probe` + `v0121_final_multi.png`）；**真实鼠标拖动钢笔锚点/最后段/重合点**已真实验证（§0.2）；**真实鼠标快速横滑画笔**与**真实鼠标点击贴图列表**已真实验证（§0.1/§0.3）。图片作为选中层底图的多选/空层/非空层/取消/撤销均由探针 + 界面实拍验证，未自动化文件选择对话框。
 4. **PSD 保真**：文字/形状/智能对象以缓存像素栅格化；调整/效果烘焙为近似（未剪贴调整半透明交叠、阴影/辉光/描边 blend、部分未逐项 PS 夹具验证效果）；PatternOverlay/Bevel/Satin 等不支持；组效果扁平化；PSB/非 8-bit/非 RGB 拒绝；PS 重存丢底图标记；导出仅像素层+组。
 5. **GPU**：仅本机 AMD/D3D11/Built-in 验证；非分离混合/超 2GB 贴图/异常回退 CPU；PSD 调整/效果/形状烘焙仍 CPU；实时预览回读贴图（非 RT 直挂）；URP/HDRP/NVIDIA/Intel/非 Windows 未测。
 6. **HUD**：GPU/显存依赖 Windows PDH；RDP/VM 无计数器显示 `—`；进程 CPU/内存为整个 Unity 进程；首次 GPU 采样可能 N/A；未在 NVIDIA/Intel 实测（失败路径/超时/禁用由采样器独立测试覆盖）。
@@ -189,12 +258,18 @@
 12. **性能**：SIf 等超大图层集导出 PSD（GPU 预算外回退 CPU）可达十余秒；PSD 导入内存≈输出 RGBA 总和；4096²×124 层导入约 15 s；未做流式/分块 PSD 写。
 13. **未实现**：PSD 保留文字/形状/调整/效果、PSB、16-bit、剪贴层 UI/蒙版编辑、图层合并/盖印、直方图/曲线调色、重做、RT 直挂实时预览、外部拖拽 WM_DROPFILES 兜底（仅按钮兜底）。
 14. **v0.12.1 新增限制**：变换实时预览约 30ms 节流（松手/确认强制刷新；大图层/多图层时 CPU 回退可能低于 30fps）；隐藏的已选像素层仍参与变换但不在预览中显示；图片作为已有内容层底图时原内容保留在上层（重叠处图片被原内容遮挡；未做“替换内容”模式）；选中分组导入图片时按原逻辑在分组内新建图层；钢笔重合优先“最后/较高索引”锚点，未提供手动选择重合锚点列表；`.mpmask`/PSD 版本元数据字符串更新为 `0.12.1`，格式未变。
+15. **v0.12.2 新增限制**：画笔拖动期间预览为脏区增量（CPU 区间重算），松手后约 40ms 全量 GPU 刷新；极长跳跃单次插值步数多（半径 24、跳 1600px 约 47ms）；画笔/橡皮擦写回仍为 CPU、未做 GPU 笔刷；钢笔“拖锚点=拉手柄、Ctrl+拖=移动”；路径段拖动仅对已闭合路径生效（未闭合路径点击仍加锚点）；无独立直接选择/转换点工具；选贴图后默认图层仍是空白透明层（不是把贴图复制进图层）；点击贴图切换会切到该贴图文档（缓存仅存图层，不存自定义导入底图）；`.mpmask`/PSD 版本元数据字符串更新为 `0.12.2`，格式未变。
 
 ---
 
 ## 8. 结论
 
-v0.12.0 的核心规格均已实现并通过自动化/真实输入/真实样例/PS 打开验证；v0.12.1 完成四项交互/渲染修复并通过回归：
+v0.12.0 的核心规格均已实现并通过自动化/真实输入/真实样例/PS 打开验证；v0.12.1 完成四项交互/渲染修复；v0.12.2 完成画笔卡顿/间断优化、钢笔拖拽调曲线、选贴图底图修复并通过回归：
+- 画笔快速滑动：每事件 avg 48.4ms→3.7ms（≈13×）、最坏 38.4→6.3ms；真实鼠标快速横滑 1570px 连续 0 断点（旧版 2 点/1517px 空洞）；6 档跳跃连续性 40/40（旧版 1–5/40）；增量预览 vs 全量 GPU/CPU max=1；
+- 钢笔：拖锚点/重合点=拉手柄（含最后一段）、Ctrl+拖=移动、拖路径段=弯曲线段、直线段自动拉出曲线、Esc 恢复；真实鼠标锚点/最后段/重合点均验证，undo 正常、不误新增锚点；
+- 选贴图底图：点击贴图列表必以所选贴图为底图（同贴图恢复/缓存强制重读/导入底图被覆盖后恢复）；A→B→A 与编辑后切回 diff=0，图层保留；真实鼠标点击验证；
+- 生产自检 23+6 项保持 PASS；v0.12.2 探针（Perf/Verify/Pen2）全 PASS；真实鼠标画笔快速横滑/钢笔/贴图切换均通过；
+- v0.12.1 回归项：
 - 变换过程实时渲染：画布合成预览 + 场景模型实时预览（GPU LAYER pass 逆变换采样/CPU 回退；GPU==CPU max=0；实时贴图 changedPx=13,222）；
 - 图片作为选中图层底图：空层直接成为该层图像、非空层铺在下方并保留原内容在上；其它层/其它已选层不动；取消恢复、确认后一步撤销；`LoadMaskCopy` 只作用选中层；
 - 多选图层/分组同时自由变换：统一包围盒缩放/旋转/移动、各层独立重采样、未选层不动、一步撤销/取消、分组展开；

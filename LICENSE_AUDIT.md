@@ -1,9 +1,9 @@
-# 开源许可证审核报告 — RealTimeMaskPainter v0.12.1
+# 开源许可证审核报告 — RealTimeMaskPainter v0.12.2
 
-- 审核日期：2026-12-19（v0.12.0 交付前/后复核；v0.12.1 增量复核见 §10）
-- 审核对象：`<plugin-repo>`（源码+文档）、`<delivery-package>/`、`RealTimeMaskPainter_v0.12.1.unitypackage`、`RealTimeMaskPainter_v0.12.1.zip`、开发期参考素材/工作区（`<internal-workspace>/`，不随包分发）
+- 审核日期：2026-12-19（v0.12.0 交付前/后复核；v0.12.1 增量复核见 §10；v0.12.2 增量复核见 §11）
+- 审核对象：`<plugin-repo>`（源码+文档）、`<delivery-package>/`、`RealTimeMaskPainter_v0.12.2.unitypackage`、`RealTimeMaskPainter_v0.12.2.zip`、开发期参考素材/工作区（`<internal-workspace>/`，不随包分发）
 - 审核范围：第三方代码/算法/文档参考的许可证与归属；交付包中第三方代码/素材/二进制；GPL/AGPL 等 copyleft 风险；文档/截图/测试样例的版权与隐私；MIT/BSD/Apache 义务履行（版权声明、许可文本随附、NOTICE、商标）。
-- 结论：**可开源发布（低残余风险）**。未发现 GPL/AGPL 或未声明第三方代码；审核发现并已整改：交付包截图含第三方/用户美术、许可声明不完整/个别版权信息不准确、文档含本机绝对路径与内部证据、unitypackage 未随附 MIT 许可文本。整改后公开包仅含原创代码 + 文档 + 许可声明（无样例/截图/参考源码）。**v0.12.1 增量复核（§9）：仅修改本项目原创代码与文档，未新增第三方代码/素材/依赖；PSD codec 11 文件与许可文件未改；新增验证截图为自绘合成图案且不随公开包分发；结论维持“可开源发布（低残余风险）”。** 本报告为工程合规审核，不构成法律意见；商业/高风险发布建议由律师复核。
+- 结论：**可开源发布（低残余风险）**。未发现 GPL/AGPL 或未声明第三方代码；审核发现并已整改：交付包截图含第三方/用户美术、许可声明不完整/个别版权信息不准确、文档含本机绝对路径与内部证据、unitypackage 未随附 MIT 许可文本。整改后公开包仅含原创代码 + 文档 + 许可声明（无样例/截图/参考源码）。**v0.12.1 增量复核（§10）与 v0.12.2 增量复核（§11）：仅修改本项目原创代码与文档，未新增第三方代码/素材/依赖；PSD codec 11 文件与许可文件未改；验证截图不随公开包分发（v0.12.1 为自绘图案，v0.12.2 为真实窗口实拍，仅内部证据）；结论维持“可开源发布（低残余风险）”。** 本报告为工程合规审核，不构成法律意见；商业/高风险发布建议由律师复核。
 
 ---
 
@@ -78,8 +78,8 @@
 
 | 交付物 | 内容 | 第三方代码/素材/二进制 | 许可/声明 | 结果 |
 |---|---|---|---|---|
-| `RealTimeMaskPainter_v0.12.1.unitypackage` | `Assets/Editor/RealTimeMaskPainter/`：43 代码文件 + `LICENSE.md` + `THIRD_PARTY_NOTICES.md`（共 45 文件 + `.meta`；包内 48 个 pathname 条目 = 45 文件 + 3 目录） | **无**（无 PSD/图片/字体/DLL/参考源码） | 包内自包含 | ✅ |
-| `RealTimeMaskPainter_v0.12.1.zip` | `Editor/`（45 文件）、公开文档（README/CHANGELOG/VALIDATION/OPTIMIZATION/PSD_CODEC_REPORT/THIRD_PARTY_NOTICES/NOTICE/LICENSE/LICENSE_AUDIT/PUBLISHING_CHECKLIST/.gitignore）、unitypackage、SHA256SUMS | **无**（无截图/归档/内部 manifest/样例） | 根目录 + 包内 | ✅ |
+| `RealTimeMaskPainter_v0.12.2.unitypackage` | `Assets/Editor/RealTimeMaskPainter/`：43 代码文件 + `LICENSE.md` + `THIRD_PARTY_NOTICES.md`（共 45 文件 + `.meta`；包内 48 个 pathname 条目 = 45 文件 + 3 目录） | **无**（无 PSD/图片/字体/DLL/参考源码） | 包内自包含 | ✅ |
+| `RealTimeMaskPainter_v0.12.2.zip` | `Editor/`（45 文件）、公开文档（README/CHANGELOG/VALIDATION/OPTIMIZATION/PSD_CODEC_REPORT/THIRD_PARTY_NOTICES/NOTICE/LICENSE/LICENSE_AUDIT/PUBLISHING_CHECKLIST/.gitignore）、unitypackage、SHA256SUMS | **无**（无截图/归档/内部 manifest/样例） | 根目录 + 包内 | ✅ |
 | `<plugin-repo>` | 同步源码（`Editor/` 45 文件）+ 公开文档 + `.gitignore`；历史归档/内部证据清单已移至内部 | 无样例/参考源码 | 根目录 + 包内 | 可直接作为公开仓库 |
 | `<internal-workspace>` | 开发期参考副本、真实样例、PS 夹具、用户工程截图、内部日志/探针、历史归档、截图、内部证据清单 | **有**（不发布） | 不适用 | 禁止提交到公开仓库（见 `PUBLISHING_CHECKLIST.md`） |
 
@@ -116,7 +116,7 @@
 
 - **通过**：无 GPL/AGPL、无未声明第三方代码/二进制/素材随包；参考项目均为 MIT / BSD-3 / MIT OR Apache-2.0；归属与许可文本已完整、准确并随包分发；公开包不含第三方/用户素材、参考源码、本机路径或内部证据。
 - **已完成整改**：R1 截图移除、R2 声明重写与完整许可文本、R3 unitypackage 内置许可、R4 文档脱敏与内部证据移出、R5 发布清单+.gitignore、R6/R9 声明与商标、R10/R11 归档/夹具内部化。
-- **发布前动作**：按 `PUBLISHING_CHECKLIST.md` 核对仓库文件；最终校验值以 `<delivery-root>/SHA256SUMS.txt` 为准（v0.12.0 见 §9，v0.12.1 见 §10）；如未来新增参考/依赖/素材，先更新本报告与 `THIRD_PARTY_NOTICES.md`。
+- **发布前动作**：按 `PUBLISHING_CHECKLIST.md` 核对仓库文件；最终校验值以 `<delivery-root>/SHA256SUMS.txt` 为准（v0.12.0 见 §9，v0.12.1 见 §10，v0.12.2 见 §11）；如未来新增参考/依赖/素材，先更新本报告与 `THIRD_PARTY_NOTICES.md`。
 
 ---
 
@@ -157,3 +157,32 @@
 - 上传前文件级敏感扫描发现 `PUBLISHING_CHECKLIST.md` 的“不要提交”清单与 grep 示例中含本机用户名、主机名前缀、个人工程文件名与工作区绝对路径字样（仅作为检查示例，**无凭证/密钥/邮箱**）。已将该 4 处替换为通用占位符与通用模式（`<本机用户名>`、`<本机主机名>`、`<个人工程文件名>`、`[A-Za-z]:[\\/]`），复扫后本机身份类命中为 0。
 - 因该文件位于公开 zip：重新生成 `RealTimeMaskPainter_v0.12.1.zip`（仍 **57 条目**、结构不变；仅 `PUBLISHING_CHECKLIST.md` 与本 `LICENSE_AUDIT.md` 两文件变化）。`RealTimeMaskPainter_v0.12.1.unitypackage` 未变（SHA-256 仍 `B33E5E81C90EA7E66A5AD20C8352409304F1BDAB819A7F3B37D0E171E89A367F`）；新 zip 大小与 SHA-256 见 `<delivery-root>/SHA256SUMS.txt`（本审核文件位于 zip 内，故不内嵌 zip 自身哈希）。
 - 其余文档未改；真实样例代号/内部相对路径引用仍按前文声明处理（仅说明验证覆盖、不随包分发）；无凭证/私钥/本机绝对路径/用户名/邮箱进入公开包或 git 历史。
+
+---
+
+## 11. v0.12.2 增量复核与交付校验（2026-12-19）
+
+### 11.1 变更范围与许可结论
+
+- **改动文件（7 个，全部为本项目原创）**：`MaskPainterBrush.cs`、`RealTimeMaskPainterWindow.ColorLayers.cs`、`RealTimeMaskPainterWindow.cs`、`RealTimeMaskPainterWindow.RealtimePreview.cs`、`RealTimeMaskPainterWindow.Tools.cs`、`Shaders/MaskPainterCompose.shader`、`RealTimeMaskPainterWindow.ProjectIO.cs`（仅版本号 `0.12.2`）；另同步文档/版本注释并重打包。
+- **未改动**：`Editor/Psd/*.cs` 11 文件（冻结哈希保持）、`LICENSE.md`、`THIRD_PARTY_NOTICES.md`、根 `LICENSE`/`NOTICE`、`HardwareSampler.cs`、`MaskPainterSelfTest.cs`、`MaskPainterV012SelfTest.cs`、`MaskSelection.cs` 等；未新增第三方库/代码/素材/二进制/字体/图片随包。
+- **新代码合规**：画笔连续插值/查表/快路径、增量预览、GPU 整数像素映射、钢笔锚点拉手柄/路径段拖动、贴图底图强制重读均为本项目原创实现（source-over、W3C/PS 混合公式、贝塞尔公式沿用既有实现/公开数学）；未引入 GPL/AGPL 或未声明代码。
+- **截图/素材**：v0.12.2 真实窗口实拍（`v0122_brush_real_mouse.png`、`v0122_pen_real_*.png`、`v0122_base_ui.png`、`v0122_pen_before.png`）含用户工程贴图/UI 文字/本机界面；按既定政策**仅内部证据、不随公开包分发**；公开包仍不含任何截图/样例/参考源码。`v0122_pen_before/real_*` 画布内容为自绘路径，但窗口侧栏含用户贴图缩略图，同样不发布。
+- **文档脱敏**：README/CHANGELOG/VALIDATION_REPORT/OPTIMIZATION_ROUNDS/LICENSE_AUDIT 已按 v0.12.2 更新；无本机绝对路径/用户名/邮箱；真实样例名保留说明性文字并附“不随包分发/版权归原作者”。
+- **结论**：维持 **可开源发布（低残余风险）**；无新增合规义务。
+
+### 11.2 交付校验（打包后填写）
+
+- **unitypackage**：`RealTimeMaskPainter_v0.12.2.unitypackage` — **290,814 bytes**；SHA-256 `324E34FEA64A5A01EE141EFC4D40DB77BC99FF83668BA40E89CE2841D2593C9B`；解包检查：**48 个 pathname 条目 = 45 文件 + 3 目录**（43 代码 + `LICENSE.md` + `THIRD_PARTY_NOTICES.md`）；无 `.psd/.png/.dll/.py/.txt/样例/截图`；45 个 asset 与 `Editor/` 源文件 SHA-256 逐一一致（0 mismatch），源码与 dist `Editor/` 0 差异。
+- **公开 zip**：`RealTimeMaskPainter_v0.12.2.zip` — **57 条目**：`Editor/`（45 文件，无 `.meta`）+ 公开文档 10 个 + `.gitignore` + `RealTimeMaskPainter_v0.12.2.unitypackage`；**不含**截图/归档/内部证据清单/真实样例/参考源码/SHA256SUMS/`.meta`；大小与 SHA-256 记录在 `<delivery-root>/SHA256SUMS.txt`（本审核文件位于 zip 内，不内嵌自身哈希）。
+- **公开 dist 目录**：`RealTimeMaskPainter_v0.12.2/`（`Editor/` 45 文件 + `.meta`、10 个公开文档、许可、`.gitignore`、`SHA256SUMS.txt`）；不含截图/内部证据/样例/unitypackage（包在 dist 根目录）。
+- **清理与用户数据**：`Assets/Editor/MaskPainterDev/`（全部 v0.12.2 探针/演示菜单）、`Assets/MaskPainter/`（旧自检残留）、测试产生的 autosave、临时打包脚本 `MaskPainterPackageTmp.cs`（含 `.meta`）、`MaskPainter.v012.*` EditorPrefs 已清理；用户原有 `MaskPainterProjects/Autosave/autosave_9079566dd8f2_1.mpmask`（及 `.bak`）已从测试前备份恢复为原始 828,101 B（SHA-256 `9518A9DABBBAA5B571922D4B323BF961A2508BEC47C90806254AE7D4E710751E`）；重新编译/刷新 0 error；生产自检两套重跑 PASS 后清除残留；控制台 0 error；场景未保存（标题 `*`）；插件窗口已关闭；用户 PSD 未动；`Editor/Psd` 11 文件哈希与 v0.12.0 冻结一致。
+
+---
+
+## 12. AGENTS.md、v0.12.2 GitHub 发布与同步（2026-12-19 21:20 +08:00）
+
+- **AGENTS.md**：仓库根目录与最新 Release zip 根目录加入 `AGENTS.md`（仓库/自动化代理规范）：要求每轮操作前验证远端状态（issue/PR/是否落后/ahead/tag/Release）、项目结构、技术约束、开发/验证流程、许可/隐私红线（真实样例/截图/凭证/本机路径禁令）、发布与校验流程；`README.md`/`PUBLISHING_CHECKLIST.md` 文档索引与本审核同步；AGENTS.md 内禁用示例改为不含具体盘符/用户目录字样的通用描述。
+- **v0.12.2 交付复核**：`unitypackage` 未变（290,814 bytes；SHA-256 `324E34FEA64A5A01EE141EFC4D40DB77BC99FF83668BA40E89CE2841D2593C9B`）；公开 zip 因加入 `AGENTS.md` 由 57 条目变为 **58 条目**（其余结构不变：`Editor/` 45 文件无 `.meta` + 公开文档 10 个 + `AGENTS.md` + `.gitignore` + unitypackage），重新生成 zip 并更新 `SHA256SUMS.txt`；新 zip 大小与 SHA-256 见 `<delivery-root>/SHA256SUMS.txt`（本审核位于 zip 内，不内嵌 zip 自身哈希）。
+- **GitHub 状态**：`VRChatCN-Kipfel/RealTimeMaskPainter` 仓库提交更新至 v0.12.2（含 AGENTS.md、v0.12.2 代码/文档与本审核）；`v0.12.2` tag/Release 指向该提交，附件为 `v0.12.2.unitypackage`、新 zip、`SHA256SUMS.txt`；`v0.12.1` 作为历史 Release 保留（其 zip 为 57 条目、不含 AGENTS.md；自 v0.12.2 起 AGENTS.md 随仓库与 Release zip）。GitHub 提交身份 `author.login=committer.login=TsumireNyaOfficial`；仓库本地 `origin/main` 跟踪、`origin/HEAD` 指向 `origin/main`、工作区干净；`git fetch --prune --tags` 后核对无 behind/ahead；open issue/PR 均为 0。
+- **敏感扫描**：对仓库目录、git 历史、v0.12.2 zip（解包）、unitypackage（解包）、dist 重新扫描：凭证/私钥/密码/Token/邮箱/本机绝对路径/用户名/主机名/个人工程名等真实敏感命中 **0**；仅 GitHub noreply 提交邮箱、说明性样例文件名与相对内部工作区引用（按 §10.2/§10.3 声明处理）。历史为线性提交（v0.12.1 根提交 + v0.12.2 提交），无旧敏感历史需改写。

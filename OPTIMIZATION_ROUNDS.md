@@ -1,8 +1,35 @@
-# 优化与迭代记录 — v0.12.1
+# 优化与迭代记录 — v0.12.2
 
-> v0.12.0 的完整实施轮次见下方保留章节（v0.12.0 交付后未删改）；v0.11.2 及更早的轮次记录见内部归档 `archive/OPTIMIZATION_ROUNDS_v0.11.2.md`（不随公开包分发）。本文件顶部新增 v0.12.1 轮次，下方保留 v0.12.0 记录。
+> v0.12.1 / v0.12.0 的完整实施轮次见下方保留章节；v0.11.2 及更早的轮次记录见内部归档 `archive/OPTIMIZATION_ROUNDS_v0.11.2.md`（不随公开包分发）。本文件顶部新增 v0.12.2 轮次，下方保留 v0.12.1 / v0.12.0 记录。
 >
 > 公开版说明：`archive/` 与含用户/第三方素材的截图、真实样例、PS 夹具仅保留在作者内部工作区，不随公开包分发；文中真实样例名仅用于说明验证覆盖（版权归原作者）。开源合规审核见 [LICENSE_AUDIT.md](LICENSE_AUDIT.md)。
+
+## v0.12.2 轮次（画笔卡顿/间断 + 钢笔拖拽调曲线 + 选贴图底图）
+
+### A. 画笔快速滑动卡顿/间断
+- 复现/量化：读取用户 2048² 文档副本（2 图层，选区 14643 像素，实时预览开）做基线：单事件 `PaintAt` **48.4ms**（p95 65.1ms），其中画布全量预览（GPU 合成 + 2048² 层贴图上传）约 56.8ms；无选区/关实时仍 47.5ms。连续性：一次跳跃 > `radius*6`（r=24 → 144px）时 `PaintUV` 直接单点落笔 → 200px 跳跃仅 5/40 采样有像素、内段 25/25 空白；真实鼠标 6 步快速横滑只画出 2 个孤立点、中间 1517px 空白。
+- 根因：① `PaintUV` 的 `dist > radius*6` 截断；② 每个鼠标事件同步做整张 768² GPU 合成 + 整层 2048² 贴图上传 + 回读；③ 绘制内核逐像素 `sqrt + smoothstep` + 通用 source-over；④ 拖动期间 `OnEditorUpdate` 仍以 10Hz 重建选区蚂蚁线并重绘。
+- 方案取舍（预览）：
+  - 方案 1：降低重算分辨率/跳帧（会牺牲清晰度/跟手性）；方案 2：每次拖动只做 GPU 局部合成（仍需上传整层贴图，根治不了 2048² 上传）；方案 3：拖动期间脏区增量 CPU 重算预览像素 + 小区域上传，松手后全量 GPU 精确刷新。选 3：GPU 合成/上传只在松手后做一次，拖动期间每事件只重算笔段 bbox 映射到的预览像素（约 20×20~60×60），并对预览贴图用 `SetPixels32(x,y,w,h)` 局部上传；CPU 合成公式与全量 CPU/GPU 已验证 max≤1；松手 40ms 后全量 GPU 刷新，最终画面与旧版精确一致。
+  - 增量实现：`UpdateStrokePreviewIncremental(prevUv, uv, hasPrev)` 由 `PaintAt` 在 `_strokeActive` 时调用；画布：脏区→预览像素范围（`px0..` 保守 ±1）→`RecomputePreviewPixelsRange`（复用抽取的 `ComputePreviewPixelCpu`）→`SetPixels32(rect)`；实时预览：`UpdateRealtimeIncremental` 累积画布脏区（`_realtimeDirty*`），50ms 节流 `ApplyRealtimeIncrementalDirty`（`ComputeRealtimePixelCpu`，小区域上传 + `SceneView.RepaintAll`）；`OnStrokeEnded` 在 MouseUp 时落地脏区并安排 40ms 后全量刷新；`OnEditorUpdatePreviewTick` 驱动；`FlushRealtimePreviewPending` 在拖动中只落地增量、不触发全量。
+  - 验证：`V0122VerifyProbe` 4 显示模式 + 选区：增量 vs 全量 CPU max=1、增量 vs 全量 GPU max=1；实时预览增量 vs 全量 CPU/GPU max=1、changedPx=21095；松手延迟刷新标志正确。
+- 方案（连续性）：`PaintUV` 删除 `dist > maxInterp` 的单点分支；任意 `dist > 0.01` 都按 `steps = ceil(dist / (radius*0.2))`（clamp 1..4096）插值；小跳跃行为与原版相同；大跳跃一次性插值步数适增（r=24、跳 1600px ≈ 333 步，实测 47ms；常规 100–400px 3–12ms）。为了把单步成本压低，`MaskPainterBrush.StampAt` 改为：按 (radius,hardness,strength) 缓存径向 alpha LUT（`d²` 整数索引）；透明底直接写色/透明→color；满覆盖直写；同色不透明跳过；橡皮擦满擦直写透明；其余内联 source-over（与 `SourceOver` 同公式/同取整）。自检 `BrushSelectionClip` 边界 a=128 精确通过。
+- 顺带修复（GPU 映射）：在对比 CPU/GPU 预览时发现 2048→768 预览有 ~80,320 像素差 1 格、最大 141；定位为 shader `floor(uv*out)`→浮点除法在整数边界少 1 像素。BASE/LAYER/TRANSFORM 统一改为整数精确映射 `min + (2*px+1)*bw/(2*out)`（与 CPU 预览/实时预览映射一致）；修复后 `Direct GPU base vs base nearest diffPx=0`，预览 CPU vs GPU max=1。
+- 最终实测：1a avg **3.7ms**（旧 48.4ms，≈13×）、1b 4.5ms（旧 49.0）、1e 6.3ms（旧 38.4）；6 档跳跃连续性 40/40；真实鼠标快速横滑 1570px 连续 0 断点（旧版 2 点/1517px 空洞）。
+
+### B. 钢笔：拖动锚点/重合点拉手柄调曲线 + 拖段弯曲线
+- 复现：闭合后 `HitTestPen` 能命中最后锚点/手柄（v0.12.1 已修），但拖动已有锚点只是移动位置，不能像 PS 钢笔那样拉出方向手柄来弯曲最后一段；点击/拖动闭合路径的最后一段会被当成“开始新路径”新增锚点（`NewAnchor`）；首尾重合且无手柄时无任何手段拖动调曲线。
+- 方案：① 普通拖动锚点/重合点 = `PenDragKind.AnchorCurve`：`handle = uv - anchor.pos`，对称写 `outHandle=handle, inHandle=-handle, smooth=true`（Alt 单侧则反向手柄归零）；`Ctrl+拖动` 保留 `Anchor` 移动；点击起点闭合且末锚与起点重合时按 Ctrl 状态 arm `AnchorCurve`/`Anchor`。② 新增 `PenDragKind.Segment` + `HitTestPenSegment`（仅已闭合路径、且 `_penCurrent.Count==0`）：鼠标到段折线（16 采样）距离 ≤6px 且未命中锚点/手柄；后画/最后段优先；拖动时 `delta=uv-startUv`；直线段先取 1/3 共线控制点再整体 `4/3*delta`（中点精确跟随），平滑锚点保持对称；`CancelPenEdit` 恢复两端手柄/平滑标志并弹出本次 undo；拖动不改变锚点位置、不新增锚点。③ 工具提示/闭合状态文案更新。
+- 验证：`V0122Pen2Probe` 13/13 PASS（拖最后锚点拉手柄、Ctrl 移动、拖 A 入手柄、拖最后段、段取消恢复、直线段拖段/拖锚点、重合点拖/ Ctrl 拖/拖手柄、Alt 收手柄）；真实鼠标三场景（锚点/最后段/重合点）均验证并截图；undo 计数与状态正确。
+
+### C. 选贴图底图修复
+- 复现：`SetTargetTexture` 开头 `if (texture == _targetTexture) return;`；当底图被 `设为底图…`/工程内嵌/PSD 替换成其它图片（`_baseSource=ImportedImage`）后，再点贴图列表的同一贴图无任何反应，底图不变；另 `EnsureBasePixels` 只按长度判缓存，未校验 `_basePixelsFor` 是否当前贴图。
+- 实现：① 同贴图分支：若 `_baseSource != TargetTexture` 或 `_basePixels` 长度/`_basePixelsFor` 与当前贴图不一致 → 强制 `_baseSource=TargetTexture`、`InvalidateBasePixels`、`UpdateMaskPreview`、`ApplyRealtimePreviewIfNeeded`，底图变化时 `_dirty=true`；② 切换贴图：`_targetTexture` 更新后立即 `_baseSource=TargetTexture`；缓存恢复/新建文档后调用 `ForceBaseFromSelectedTexture()`（重建底图并刷新画布/实时预览）；③ `EnsureBasePixels`：`ImportedImage`/`None` 保持，`TargetTexture` 必须 `_basePixelsFor == _targetTexture`，否则重读。
+- 验证：`V0122Pen2Probe` BASE 3/3（A→B→A diff=0；导入底图后重选当前贴图恢复 diff=0；A 编辑→B→A 图层保留且底图=A）；真实鼠标点击贴图列表切图 diff=0；未破坏 v0.12.1 的“添加图片作为选中图层底图”与 `设为底图` 行为。
+
+### D. 回归与工具
+- 生产自检 23+6 项重跑 PASS；`compile_check` 0 error；Unity 刷新 0 error；v0.12.2 探针全 PASS；真实鼠标画笔/钢笔/贴图三类交互验证；截图与日志存内部证据（不发布）。
+- 版本：`AppVersionLabel=0.12.2`、窗口标题/注释/文档/包名同步；`.mpmask`/PSD 格式与 `MaskPainter.v012.` 设置键不变；PSD codec 11 文件未改；`Editor/` 仍 45 文件。
 
 ## v0.12.1 轮次（四项交互/渲染修复）
 

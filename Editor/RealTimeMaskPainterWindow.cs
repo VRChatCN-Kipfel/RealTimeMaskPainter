@@ -7,7 +7,7 @@ using UnityEngine.SceneManagement;
 namespace Yuwanovo.MaskPainter
 {
     /// <summary>
-    /// 实时蒙版绘制 v0.12.1（PS 式图层/画布外像素、PSD 互通、多图层变换实时预览、图片作选中层底图、钢笔闭合锚点编辑、撤销预算、自动保存、GPU 合成、HUD）
+    /// 实时蒙版绘制 v0.12.2（快速滑动画笔连续插值+增量预览、PS 式图层/画布外像素、PSD 互通、多图层变换实时预览、图片作选中层底图、钢笔锚点拉手柄/拖段调曲线、撤销预算、自动保存、GPU 合成、HUD）
     /// 布局：左侧窄栏（扫描当前场景贴图 + 画笔 + 保存），右侧大画布（原图上实时画黑白蒙版）。
     /// - 贴图从"当前场景里被材质引用的 Texture2D"扫描列表里选
     /// - 黑白蒙版：RGB=黑白值，Alpha=绘制覆盖度（仅预览用，保存时输出不透明 PNG）
@@ -640,7 +640,27 @@ namespace Yuwanovo.MaskPainter
 
         private void SetTargetTexture(Texture2D texture)
         {
-            if (texture == _targetTexture) return;
+            if (texture == _targetTexture)
+            {
+                // v0.12.2：再次选择当前贴图时，若底图已被“设为底图/载入工程/PSD”替换为其它图片，
+                // 或底图缓存与所选贴图不一致，则以所选贴图重新作为底图（保留图层/编辑内容）。
+                if (texture != null)
+                {
+                    bool changedBase = _baseSource != BaseSourceKind.TargetTexture;
+                    bool staleBase = _basePixels == null || _basePixels.Length != _maskW * _maskH || _basePixelsFor != texture;
+                    if (changedBase || staleBase)
+                    {
+                        _baseSource = BaseSourceKind.TargetTexture;
+                        InvalidateBasePixels();
+                        UpdateMaskPreview();
+                        ApplyRealtimePreviewIfNeeded();
+                        if (changedBase) _dirty = true;
+                        SetStatus("已以所选贴图作为底图：" + GetAssetDisplayPath(texture) + "（原有图层保留）。", MessageType.Info);
+                        Repaint();
+                    }
+                }
+                return;
+            }
             if (_maskW > 0 && HasValidMaskData() && _dirty && texture != null)
             {
                 if (!ConfirmSaveBeforeLeave("切换贴图")) return;
@@ -649,6 +669,8 @@ namespace Yuwanovo.MaskPainter
             RestoreRealtimePreview(false);
             CacheCurrentDocument();
             _targetTexture = texture;
+            // 选贴图即以其为底图（后续缓存恢复/新建文档都从 _targetTexture 读取底图像素）。
+            _baseSource = BaseSourceKind.TargetTexture;
             _loadMaskSource = null;
             ResetFileSaveState();
             _zoom = 1f;
@@ -674,6 +696,8 @@ namespace Yuwanovo.MaskPainter
                 _docName = string.IsNullOrEmpty(_targetTexture.name) ? "场景贴图" : _targetTexture.name;
                 _docKey = "tex:" + _targetTexture.GetInstanceID();
                 BuildUvWireframe(_targetTexture);
+                // v0.12.2：选贴图必以其为底图（强制重读，避免恢复缓存/历史底图残留）。
+                ForceBaseFromSelectedTexture();
                 ApplyRealtimePreviewIfNeeded();
                 string restored = "已恢复该贴图的图层文档：" + GetAssetDisplayPath(_targetTexture) + "（图层 " + CountLeafLayers() + "，当前：" + ShortenName(_activeLayer.name, 14) + "）。";
                 if (_uvWireframe == null) restored += "（未找到 UV 线框）";
@@ -686,6 +710,7 @@ namespace Yuwanovo.MaskPainter
             _docName = string.IsNullOrEmpty(_targetTexture.name) ? "场景贴图" : _targetTexture.name;
             _docKey = "tex:" + _targetTexture.GetInstanceID();
             BuildUvWireframe(_targetTexture);
+            ForceBaseFromSelectedTexture();
             ApplyRealtimePreviewIfNeeded();
             string msg = "已载入原始贴图：" + GetAssetDisplayPath(_targetTexture) + "；新建空白图层文档 " + w + "×" + h + "（图层 1，默认前景黑）。";
             if (_targetTexture.width > MaxMaskSize || _targetTexture.height > MaxMaskSize)
@@ -698,6 +723,18 @@ namespace Yuwanovo.MaskPainter
             }
             msg += RealtimePreviewSummary();
             SetStatus(msg, MessageType.Info);
+        }
+
+        /// <summary>v0.12.2：以当前所选贴图强制重建底图（清理旧底图缓存/导入底图），并刷新画布与实时预览。</summary>
+        private void ForceBaseFromSelectedTexture()
+        {
+            if (_targetTexture == null) return;
+            _baseSource = BaseSourceKind.TargetTexture;
+            InvalidateBasePixels();
+            EnsureBasePixels();
+            UpdateMaskPreview();
+            ApplyRealtimePreviewIfNeeded();
+            Repaint();
         }
 
         private void LoadMaskCopy(Texture2D source)
@@ -1391,7 +1428,7 @@ namespace Yuwanovo.MaskPainter
                         }
                         else if (_tool == MaskTool.Pen)
                         {
-                            HandlePenMouseDown(uv, e.mousePosition, draw, e.alt);
+                            HandlePenMouseDown(uv, e.mousePosition, draw, e.alt, e.control || e.command);
                             e.Use();
                             Repaint();
                         }
@@ -1509,6 +1546,7 @@ namespace Yuwanovo.MaskPainter
                     _strokeActive = false;
                     _hasLastUv = false;
                     EndStrokeUndo();
+                    OnStrokeEnded();
                     e.Use();
                     Repaint();
                 }
@@ -1539,6 +1577,8 @@ namespace Yuwanovo.MaskPainter
         private void PaintAt(Vector2 uv, bool invertColor)
         {
             if (!HasValidMaskData() || _activeLayer == null || _activeLayer.isGroup) return;
+            Vector2 prevUv = _lastUv;
+            bool hasPrev = _hasLastUv;
             EnsureLayerCoversCanvas(_activeLayer);
             CaptureStrokeTiles(_lastUv, uv, _hasLastUv);
             MaskBrushSettings settings = GetEffectiveBrush(invertColor);
@@ -1549,7 +1589,8 @@ namespace Yuwanovo.MaskPainter
             _hasLastUv = true;
             _dirty = true;
             if (_activeLayer != null) _activeLayer.thumbnailDirty = true;
-            UpdateMaskPreview();
+            if (_strokeActive) UpdateStrokePreviewIncremental(prevUv, uv, hasPrev);
+            else UpdateMaskPreview();
             Repaint();
         }
 

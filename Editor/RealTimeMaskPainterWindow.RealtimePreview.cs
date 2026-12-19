@@ -10,6 +10,8 @@ namespace Yuwanovo.MaskPainter
     // 把当前可见图层的合成结果（原图+彩色叠加 / 仅黑白蒙版 / 原图+半透明叠加）实时写入一张预览贴图，
     // 再把它套到场景中「引用当前贴图的材质副本」上：只改 Renderer 当前使用的材质副本（Material clone + 预览贴图），
     // 不改原材质资产、不改原贴图；关闭预览/切图/保存场景/进入播放/关闭窗口时恢复 Renderer 原材质并销毁临时对象。
+    // v0.12.2：画笔拖动期间画布/实时预览走脏区增量（CPU 区间重算 + 小区域上传），松手后短延迟全量 GPU 刷新；
+    // 同时把增量预览像素映射改为与 GPU CanvasPixelCenter 完全一致的整数公式（消除缩放时 1 像素错位）。
     public sealed partial class RealTimeMaskPainterWindow
     {
         private sealed class RealtimeMaterialOverride
@@ -38,6 +40,14 @@ namespace Yuwanovo.MaskPainter
         private bool _realtimeReapplyAfterSaveOrScene;
         private bool _realtimePendingUpdate;
         private double _realtimeLastUpdateTime = -10.0;
+        // v0.12.2：画笔拖动期间增量预览（画布 + 实时场景）+ 松手后短延迟全量 GPU 刷新（保证最终精确一致）。
+        private bool _previewNeedsFullRefresh;
+        private double _previewFullRefreshAt;
+        private bool _realtimeIncrementalPending;
+        private bool _realtimeDirtyValid;
+        private int _realtimeDirtyX0, _realtimeDirtyY0, _realtimeDirtyX1, _realtimeDirtyY1;
+        private Color32[] _previewSubPixels;
+        private Color32[] _realtimeSubPixels;
 
         // ------------------------------------------------------------
         // 生命周期 / 场景事件
@@ -189,41 +199,203 @@ namespace Yuwanovo.MaskPainter
                 }
             }
             if (!gpuDone)
-            for (int py = 0; py < ph; py++)
             {
-                int sy = Mathf.Min(_maskH - 1, (int)((py + 0.5f) * _maskH / ph));
-                int srcRow = sy * _maskW;
-                int row = py * pw;
-                for (int px = 0; px < pw; px++)
+                for (int py = 0; py < ph; py++)
                 {
-                    int sx = Mathf.Min(_maskW - 1, (int)((px + 0.5f) * _maskW / pw));
-                    int idx = srcRow + sx;
-                    Color32 baseC = _basePixels[idx];
-                    float pr, pg, pb, pa;
-                    Color32 o;
-                    if (mode == 1)
+                    int sy = Mathf.Min(_maskH - 1, ((2 * py + 1) * _maskH) / (2 * ph));
+                    int row = py * pw;
+                    for (int px = 0; px < pw; px++)
                     {
-                        CompositeLayersAt(visible, sx, sy, out pr, out pg, out pb, out pa);
-                        // 仅黑白蒙版：与黑白导出一致（叠黑底取亮度），输出不透明灰度，便于作为遮罩贴图槽直接预览。
-                        float gray = Mathf.Clamp01(0.299f * pr + 0.587f * pg + 0.114f * pb);
-                        byte g = (byte)Mathf.RoundToInt(gray * 255f);
-                        o = new Color32(g, g, g, 255);
+                        int sx = Mathf.Min(_maskW - 1, ((2 * px + 1) * _maskW) / (2 * pw));
+                        _realtimePreviewPixels[row + px] = ComputeRealtimePixelCpu(sx, sy, visible, mode, overlayOpacity);
                     }
-                    else
-                    {
-                        // 把当前可见图层（含混合模式/不透明度）按 source-over 叠到底图上；mode 2 再用“半透明叠加”比例缩放图层覆盖度。
-                        float layerScale = mode == 2 ? overlayOpacity : 1f;
-                        CompositeOverBaseAt(visible, sx, sy, baseC, out pr, out pg, out pb, out pa, layerScale);
-                        byte r, g, b, a;
-                        MaskBlend.ToStraightBytes(pr, pg, pb, pa, out r, out g, out b, out a);
-                        o = new Color32(r, g, b, a);
-                    }
-                    _realtimePreviewPixels[row + px] = o;
                 }
             }
             _realtimePreviewTexture.SetPixels32(_realtimePreviewPixels);
             _realtimePreviewTexture.Apply(false);
+            _realtimePendingUpdate = false;
+            _realtimeIncrementalPending = false;
+            _realtimeDirtyValid = false;
             try { SceneView.RepaintAll(); } catch { }
+        }
+
+        /// <summary>单个实时预览像素的 CPU 合成（全量/增量共用；与 GPU 实时预览同公式）。</summary>
+        private Color32 ComputeRealtimePixelCpu(int sx, int sy, List<MaskLayerNode> visible, int mode, float overlayOpacity)
+        {
+            Color32 baseC = _basePixels[sy * _maskW + sx];
+            float pr, pg, pb, pa;
+            if (mode == 1)
+            {
+                CompositeLayersAt(visible, sx, sy, out pr, out pg, out pb, out pa);
+                float gray = Mathf.Clamp01(0.299f * pr + 0.587f * pg + 0.114f * pb);
+                byte gy = (byte)Mathf.RoundToInt(gray * 255f);
+                return new Color32(gy, gy, gy, 255);
+            }
+            float layerScale = mode == 2 ? overlayOpacity : 1f;
+            CompositeOverBaseAt(visible, sx, sy, baseC, out pr, out pg, out pb, out pa, layerScale);
+            byte r, g, b, a;
+            MaskBlend.ToStraightBytes(pr, pg, pb, pa, out r, out g, out b, out a);
+            return new Color32(r, g, b, a);
+        }
+
+        // ------------------------------------------------------------
+        // v0.12.2：画笔拖动期间增量预览（画布 + 实时场景）
+        // 目的：快速滑动时每个鼠标事件不再做整张预览的 GPU 合成 + 整层贴图上传（2048² 约 40~60ms/事件），
+        // 改为只重算笔触脏区对应的预览像素（CPU，量级 1~3ms），松手后约 40ms 再做一次全量 GPU 刷新以恢复精确一致。
+        // ------------------------------------------------------------
+
+        /// <summary>PaintAt 在笔触进行中调用：按本次笔段脏区增量更新画布预览与实时预览；不触发整层贴图上传。</summary>
+        private void UpdateStrokePreviewIncremental(Vector2 uvA, Vector2 uvB, bool hasSegment)
+        {
+            if (_maskPreview == null || _previewPixels == null || _previewTexW <= 0 || _previewTexH <= 0 || _previewW <= 0 || _previewH <= 0 ||
+                _previewPixels.Length != _previewTexW * _previewTexH || _transformActive)
+            {
+                UpdateMaskPreview();
+                return;
+            }
+            float r = Mathf.Max(0.5f, _brush.radiusPixels) + 2.5f;
+            float ax = uvA.x * _maskW, ay = uvA.y * _maskH;
+            float bx = uvB.x * _maskW, by = uvB.y * _maskH;
+            float mnx = hasSegment ? Mathf.Min(ax, bx) : bx;
+            float mny = hasSegment ? Mathf.Min(ay, by) : by;
+            float mxx = hasSegment ? Mathf.Max(ax, bx) : bx;
+            float mxy = hasSegment ? Mathf.Max(ay, by) : by;
+            int x0 = Mathf.Clamp(Mathf.FloorToInt(mnx - r), 0, _maskW);
+            int y0 = Mathf.Clamp(Mathf.FloorToInt(mny - r), 0, _maskH);
+            int x1 = Mathf.Clamp(Mathf.CeilToInt(mxx + r), 0, _maskW);
+            int y1 = Mathf.Clamp(Mathf.CeilToInt(mxy + r), 0, _maskH);
+            if (x0 >= x1 || y0 >= y1) return;
+
+            int tw = _previewTexW, th = _previewTexH, bw = _previewW, bh = _previewH, minX = _previewMinX, minY = _previewMinY;
+            // 画布脏区 → 预览像素范围（保守 ±1~2px；映射公式与 ComputePreviewPixelCpu 完全一致）
+            int px0 = Mathf.Clamp(Mathf.FloorToInt((x0 - minX) * (float)tw / bw - 0.5f) - 1, 0, tw - 1);
+            int px1 = Mathf.Clamp(Mathf.CeilToInt((x1 - minX) * (float)tw / bw - 0.5f) + 1, 0, tw);
+            int py0 = Mathf.Clamp(Mathf.FloorToInt((y0 - minY) * (float)th / bh - 0.5f) - 1, 0, th - 1);
+            int py1 = Mathf.Clamp(Mathf.CeilToInt((y1 - minY) * (float)th / bh - 0.5f) + 1, 0, th);
+            if (px0 < px1 && py0 < py1)
+            {
+                RecomputePreviewPixelsRange(px0, py0, px1, py1);
+                int sw = px1 - px0, sh = py1 - py0;
+                if (_previewSubPixels == null || _previewSubPixels.Length < sw * sh) _previewSubPixels = new Color32[sw * sh];
+                for (int row = 0; row < sh; row++)
+                    System.Array.Copy(_previewPixels, (py0 + row) * tw + px0, _previewSubPixels, row * sw, sw);
+                _maskPreview.SetPixels32(px0, py0, sw, sh, _previewSubPixels, 0);
+                _maskPreview.Apply(false);
+            }
+            UpdateRealtimeIncremental(x0, y0, x1, y1);
+            _previewNeedsFullRefresh = true;
+            _previewFullRefreshAt = EditorApplication.timeSinceStartup + 0.045;
+        }
+
+        private void UpdateRealtimeIncremental(int x0, int y0, int x1, int y1)
+        {
+            if (!_realtimePreviewEnabled || _targetTexture == null || _realtimePreviewTexture == null || _realtimeOverrides.Count == 0 || !HasValidMaskData()) return;
+            int pw = _realtimePreviewW, ph = _realtimePreviewH;
+            if (pw <= 0 || ph <= 0 || _realtimePreviewPixels == null || _realtimePreviewPixels.Length != pw * ph)
+            {
+                // 首次尚无实时预览像素：做一次全量（仅一次），后续走增量。
+                UpdateRealtimePreviewTexture(true);
+                return;
+            }
+            if (_realtimeDirtyValid)
+            {
+                if (x0 < _realtimeDirtyX0) _realtimeDirtyX0 = x0;
+                if (y0 < _realtimeDirtyY0) _realtimeDirtyY0 = y0;
+                if (x1 > _realtimeDirtyX1) _realtimeDirtyX1 = x1;
+                if (y1 > _realtimeDirtyY1) _realtimeDirtyY1 = y1;
+            }
+            else
+            {
+                _realtimeDirtyValid = true;
+                _realtimeDirtyX0 = x0; _realtimeDirtyY0 = y0; _realtimeDirtyX1 = x1; _realtimeDirtyY1 = y1;
+            }
+            if (EditorApplication.timeSinceStartup - _realtimeLastUpdateTime < 0.05)
+            {
+                _realtimeIncrementalPending = true;
+                _realtimePendingUpdate = true;
+                return;
+            }
+            ApplyRealtimeIncrementalDirty();
+        }
+
+        /// <summary>把累计的实时预览脏区做 CPU 增量重算并只上传实时预览贴图（不重传图层大贴图）。</summary>
+        private void ApplyRealtimeIncrementalDirty()
+        {
+            if (!_realtimeDirtyValid)
+            {
+                _realtimeIncrementalPending = false;
+                _realtimePendingUpdate = false;
+                return;
+            }
+            int x0 = _realtimeDirtyX0, y0 = _realtimeDirtyY0, x1 = _realtimeDirtyX1, y1 = _realtimeDirtyY1;
+            _realtimeDirtyValid = false;
+            _realtimeIncrementalPending = false;
+            _realtimePendingUpdate = false;
+            if (!_realtimePreviewEnabled || _targetTexture == null || _realtimePreviewTexture == null || _realtimeOverrides.Count == 0 || !HasValidMaskData()) return;
+            int pw = _realtimePreviewW, ph = _realtimePreviewH, W = _maskW, H = _maskH;
+            if (pw <= 0 || ph <= 0 || _realtimePreviewPixels == null || _realtimePreviewPixels.Length != pw * ph)
+            {
+                UpdateRealtimePreviewTexture(true);
+                return;
+            }
+            x0 = Mathf.Clamp(x0, 0, W); y0 = Mathf.Clamp(y0, 0, H);
+            x1 = Mathf.Clamp(x1, 0, W); y1 = Mathf.Clamp(y1, 0, H);
+            if (x0 >= x1 || y0 >= y1) return;
+            EnsureBasePixels();
+            if (_basePixels == null || _basePixels.Length != W * H) return;
+            List<MaskLayerNode> visible = GetVisibleLayersBottomToTop(false);
+            int mode = _realtimePreviewMode;
+            float overlay = Mathf.Clamp01(_overlayOpacity);
+            int px0 = Mathf.Clamp(Mathf.FloorToInt(x0 * (float)pw / W - 0.5f) - 1, 0, pw - 1);
+            int px1 = Mathf.Clamp(Mathf.CeilToInt(x1 * (float)pw / W - 0.5f) + 1, 0, pw);
+            int py0 = Mathf.Clamp(Mathf.FloorToInt(y0 * (float)ph / H - 0.5f) - 1, 0, ph - 1);
+            int py1 = Mathf.Clamp(Mathf.CeilToInt(y1 * (float)ph / H - 0.5f) + 1, 0, ph);
+            for (int py = py0; py < py1; py++)
+            {
+                int sy = Mathf.Min(H - 1, ((2 * py + 1) * H) / (2 * ph));
+                if (sy < y0 || sy >= y1) continue;
+                int row = py * pw;
+                for (int px = px0; px < px1; px++)
+                {
+                    int sx = Mathf.Min(W - 1, ((2 * px + 1) * W) / (2 * pw));
+                    if (sx < x0 || sx >= x1) continue;
+                    _realtimePreviewPixels[row + px] = ComputeRealtimePixelCpu(sx, sy, visible, mode, overlay);
+                }
+            }
+            int rsw = px1 - px0, rsh = py1 - py0;
+            if (rsw > 0 && rsh > 0)
+            {
+                if (_realtimeSubPixels == null || _realtimeSubPixels.Length < rsw * rsh) _realtimeSubPixels = new Color32[rsw * rsh];
+                for (int row = 0; row < rsh; row++)
+                    System.Array.Copy(_realtimePreviewPixels, (py0 + row) * pw + px0, _realtimeSubPixels, row * rsw, rsw);
+                _realtimePreviewTexture.SetPixels32(px0, py0, rsw, rsh, _realtimeSubPixels, 0);
+            }
+            _realtimePreviewTexture.Apply(false);
+            _realtimeLastUpdateTime = EditorApplication.timeSinceStartup;
+            try { SceneView.RepaintAll(); } catch { }
+        }
+
+        /// <summary>鼠标松开（画笔/橡皮擦）：先落地尚未应用的实时预览脏区，再安排短延迟全量 GPU 刷新（画布+实时）。</summary>
+        private void OnStrokeEnded()
+        {
+            if (_strokeActive) return;
+            ApplyRealtimeIncrementalDirty();
+            _realtimePendingUpdate = false;
+            _realtimeIncrementalPending = false;
+            _previewNeedsFullRefresh = true;
+            _previewFullRefreshAt = EditorApplication.timeSinceStartup + 0.04;
+        }
+
+        /// <summary>OnEditorUpdate 中调用：处理松手后的延迟全量刷新与实时预览待刷新（拖动中增量节流）。</summary>
+        private void OnEditorUpdatePreviewTick()
+        {
+            double now = EditorApplication.timeSinceStartup;
+            if (!_strokeActive && _previewNeedsFullRefresh && now >= _previewFullRefreshAt)
+            {
+                UpdateMaskPreview();
+                return;
+            }
+            FlushRealtimePreviewPending();
         }
 
         // ------------------------------------------------------------
@@ -339,6 +511,8 @@ namespace Yuwanovo.MaskPainter
             _realtimeMatchedRenderers = 0;
             _realtimeMatchedProps = 0;
             _realtimePendingUpdate = false;
+            _realtimeIncrementalPending = false;
+            _realtimeDirtyValid = false;
             if (_realtimePreviewTexture != null)
             {
                 DestroyImmediate(_realtimePreviewTexture);
@@ -355,7 +529,28 @@ namespace Yuwanovo.MaskPainter
 
         private void FlushRealtimePreviewPending()
         {
-            if (!_realtimePendingUpdate) return;
+            if (!_realtimePendingUpdate && !_realtimeIncrementalPending) return;
+            if (_strokeActive)
+            {
+                if (_realtimeIncrementalPending)
+                {
+                    // 拖动期间：增量脏区按 50ms 节流落地（不再每个 editor tick 全量重算实时预览）。
+                    if (EditorApplication.timeSinceStartup - _realtimeLastUpdateTime >= 0.05) ApplyRealtimeIncrementalDirty();
+                    return;
+                }
+                if (EditorApplication.timeSinceStartup - _realtimeLastUpdateTime < 0.05) return;
+                if (_realtimePreviewEnabled && _targetTexture != null && _realtimeOverrides.Count > 0) UpdateRealtimePreviewTexture(true);
+                else _realtimePendingUpdate = false;
+                return;
+            }
+            if (_previewNeedsFullRefresh)
+            {
+                // 松手后的全量刷新会同时处理画布与实时预览，避免重复全量合成。
+                _realtimePendingUpdate = false;
+                _realtimeIncrementalPending = false;
+                _realtimeDirtyValid = false;
+                return;
+            }
             if (_realtimePreviewEnabled && _targetTexture != null && _realtimeOverrides.Count > 0)
             {
                 UpdateRealtimePreviewTexture(true);
@@ -363,6 +558,8 @@ namespace Yuwanovo.MaskPainter
             else
             {
                 _realtimePendingUpdate = false;
+                _realtimeIncrementalPending = false;
+                _realtimeDirtyValid = false;
             }
         }
 

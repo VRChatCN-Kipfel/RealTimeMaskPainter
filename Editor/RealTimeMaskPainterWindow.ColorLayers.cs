@@ -1098,55 +1098,78 @@ namespace Yuwanovo.MaskPainter
                 }
             }
             if (!gpuDone)
-            for (int py = 0; py < th; py++)
             {
-                int cy = minY + Mathf.Clamp((int)((py + 0.5f) * bh / th), 0, bh - 1);
-                int row = py * tw;
-                for (int px = 0; px < tw; px++)
+                for (int py = 0; py < th; py++)
                 {
-                    int cx = minX + Mathf.Clamp((int)((px + 0.5f) * bw / tw), 0, bw - 1);
-                    bool inCanvas = cx >= 0 && cy >= 0 && cx < _maskW && cy < _maskH;
-                    Color32 baseC;
-                    if (!TryGetBasePixel(cx, cy, out baseC)) baseC = new Color32(0, 0, 0, 0);
-                    float pr, pg, pb, pa;
-                    Color32 c;
-                    if (mode == 2)
+                    int row = py * tw;
+                    for (int px = 0; px < tw; px++)
                     {
-                        CompositeLayersAt(visible, cx, cy, out pr, out pg, out pb, out pa);
-                        float gray = Mathf.Clamp01(0.299f * pr + 0.587f * pg + 0.114f * pb);
-                        byte g = (byte)Mathf.RoundToInt(gray * 255f);
-                        c = new Color32(g, g, g, 255);
+                        _previewPixels[row + px] = ComputePreviewPixelCpu(px, py, minX, minY, bw, bh, tw, th, visible, mode, opacity);
                     }
-                    else if (mode == 3)
-                    {
-                        CompositeLayersAt(visible, cx, cy, out pr, out pg, out pb, out pa);
-                        float bg = ((px / 16 + py / 16) & 1) == 0 ? 0.26f : 0.36f;
-                        float inv = 1f - pa;
-                        byte r = (byte)Mathf.RoundToInt(Mathf.Clamp01(pr + bg * inv) * 255f);
-                        byte g = (byte)Mathf.RoundToInt(Mathf.Clamp01(pg + bg * inv) * 255f);
-                        byte b = (byte)Mathf.RoundToInt(Mathf.Clamp01(pb + bg * inv) * 255f);
-                        c = new Color32(r, g, b, 255);
-                    }
-                    else
-                    {
-                        float scale = mode == 1 ? opacity : 1f;
-                        if (inCanvas)
-                        {
-                            CompositeOverBaseAt(visible, cx, cy, baseC, out pr, out pg, out pb, out pa, scale);
-                        }
-                        else
-                        {
-                            CompositeLayersAt(visible, cx, cy, out pr, out pg, out pb, out pa, scale);
-                        }
-                        byte r, g, b, a;
-                        MaskBlend.ToStraightBytes(pr, pg, pb, pa, out r, out g, out b, out a);
-                        c = new Color32(r, g, b, a);
-                    }
-                    _previewPixels[row + px] = c;
                 }
             }
             _maskPreview.SetPixels32(_previewPixels);
             _maskPreview.Apply(false);
+            _previewNeedsFullRefresh = false;
+        }
+
+        /// <summary>单个预览像素的 CPU 合成（与 GPU 预览同公式）；全量/增量预览共用，保证映射与结果一致。</summary>
+        private Color32 ComputePreviewPixelCpu(int px, int py, int minX, int minY, int bw, int bh, int tw, int th,
+            List<MaskLayerNode> visible, int mode, float opacity)
+        {
+            // 与 GPU CanvasPixelCenter 完全一致的整数映射：min + (2*p+1)*bw/(2*tw)（向下取整）。
+            int cy = minY + Mathf.Clamp(((2 * py + 1) * bh) / (2 * th), 0, bh - 1);
+            int cx = minX + Mathf.Clamp(((2 * px + 1) * bw) / (2 * tw), 0, bw - 1);
+            bool inCanvas = cx >= 0 && cy >= 0 && cx < _maskW && cy < _maskH;
+            Color32 baseC;
+            if (!TryGetBasePixel(cx, cy, out baseC)) baseC = new Color32(0, 0, 0, 0);
+            float pr, pg, pb, pa;
+            if (mode == 2)
+            {
+                CompositeLayersAt(visible, cx, cy, out pr, out pg, out pb, out pa);
+                float gray = Mathf.Clamp01(0.299f * pr + 0.587f * pg + 0.114f * pb);
+                byte g = (byte)Mathf.RoundToInt(gray * 255f);
+                return new Color32(g, g, g, 255);
+            }
+            if (mode == 3)
+            {
+                CompositeLayersAt(visible, cx, cy, out pr, out pg, out pb, out pa);
+                float bg = ((px / 16 + py / 16) & 1) == 0 ? 0.26f : 0.36f;
+                float inv = 1f - pa;
+                byte r = (byte)Mathf.RoundToInt(Mathf.Clamp01(pr + bg * inv) * 255f);
+                byte g = (byte)Mathf.RoundToInt(Mathf.Clamp01(pg + bg * inv) * 255f);
+                byte b = (byte)Mathf.RoundToInt(Mathf.Clamp01(pb + bg * inv) * 255f);
+                return new Color32(r, g, b, 255);
+            }
+            float scale = mode == 1 ? opacity : 1f;
+            if (inCanvas) CompositeOverBaseAt(visible, cx, cy, baseC, out pr, out pg, out pb, out pa, scale);
+            else CompositeLayersAt(visible, cx, cy, out pr, out pg, out pb, out pa, scale);
+            byte rr, gg, bb, aa;
+            MaskBlend.ToStraightBytes(pr, pg, pb, pa, out rr, out gg, out bb, out aa);
+            return new Color32(rr, gg, bb, aa);
+        }
+
+        /// <summary>增量重算预览像素范围 [px0,px1)×[py0,py1)：用于画笔拖动期间只刷新脏区（避免整张预览/层贴图上传）。</summary>
+        private void RecomputePreviewPixelsRange(int px0, int py0, int px1, int py1)
+        {
+            if (_previewPixels == null || _previewTexW <= 0 || _previewTexH <= 0 || _previewW <= 0 || _previewH <= 0) return;
+            if (_previewPixels.Length != _previewTexW * _previewTexH) return;
+            px0 = Mathf.Clamp(px0, 0, _previewTexW); px1 = Mathf.Clamp(px1, 0, _previewTexW);
+            py0 = Mathf.Clamp(py0, 0, _previewTexH); py1 = Mathf.Clamp(py1, 0, _previewTexH);
+            if (px0 >= px1 || py0 >= py1) return;
+            EnsureBasePixels();
+            List<MaskLayerNode> visible = GetVisibleLayersBottomToTop(false);
+            float opacity = Mathf.Clamp01(_overlayOpacity);
+            int mode = _displayMode;
+            int minX = _previewMinX, minY = _previewMinY, bw = _previewW, bh = _previewH, tw = _previewTexW, th = _previewTexH;
+            for (int py = py0; py < py1; py++)
+            {
+                int row = py * tw;
+                for (int px = px0; px < px1; px++)
+                {
+                    _previewPixels[row + px] = ComputePreviewPixelCpu(px, py, minX, minY, bw, bh, tw, th, visible, mode, opacity);
+                }
+            }
         }
 
         private Color32[] BuildExportPixels(bool colorMode)

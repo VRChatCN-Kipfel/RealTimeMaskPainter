@@ -1,5 +1,38 @@
 # 更新日志（CHANGELOG）
 
+## v0.12.2 — 画笔快速滑动优化 / 钢笔拖拽调曲线 / 选贴图即所选贴图底图（2026-12-19）
+
+> 性能与交互修复；`.mpmask`/PSD 格式与设置键不变，可直接覆盖升级。证据与截图在作者内部工作区（不随公开包分发）；验证见 [VALIDATION_REPORT.md](VALIDATION_REPORT.md)。
+
+### 优化
+- **画笔快速滑动不再卡顿/间断**：
+  - `MaskPainterBrush.PaintUV`：取消 `跳跃 > 半径×6` 只落单点的截断；任意长度跳跃按 `半径×0.2` 连续插值（上限 4096 步）。快速滑动不再漏段/断点。
+  - 径向 alpha 查表（按半径/硬度/强度缓存）+ 透明底/同色/满覆盖/满擦快路径 + 内联 source-over（与旧公式逐字节一致；自检 `BrushSelectionClip` 边界 a=128 仍 PASS）。
+  - 画布预览 & 实时预览拖动期间改**脏区增量**：`UpdateStrokePreviewIncremental` 按笔段 bbox 重算预览像素（CPU 区间 + `SetPixels32(x,y,w,h)` 小区域上传），不再每个鼠标事件整张 768² GPU 合成 + 整层 2048² 上传；`UpdateRealtimeIncremental`/`ApplyRealtimeIncrementalDirty` 合并脏区节流落地；松手 `OnStrokeEnded` 后约 40ms 全量刷新（`_previewNeedsFullRefresh`/`OnEditorUpdatePreviewTick`）。
+  - `OnEditorUpdate` 在笔画拖动期间跳过选区蚂蚁线 10Hz 重建/额外重绘。
+  - **实测（2048² 用户文档副本，2 层，选区 14643 像素，实时预览开）**：每事件 avg **48.4ms → 3.7ms**（p95 65.1 → 5.2ms）、无选区 49.0ms → 4.5ms、最坏每事件强制实时 38.4ms → 6.3ms；真实鼠标 6 步快速横滑：旧版 2 点/1517px 空洞 → 新版 1570px 连续、0 断点；6 档跳跃（100–1600px）连续性 40/40 采样全非零（旧版 5/40→1/40）。
+  - 增量 vs 全量 GPU 预览 max=1（4 种显示模式 + 选区 + 实时预览）；GPU vs CPU 预览 max=1。
+- **GPU 合成像素映射精确化**：`MaskPainterCompose.shader` BASE/LAYER/TRANSFORM 输出像素→画布像素改为整数公式 `min + (2p+1)*bw/(2*out)`，与 CPU 一致；修复 2048→768 预览约 8 万像素偏 1 格（此前 CPU/GPU max=141；实测 `Direct GPU base vs base nearest diffPx=0`）。
+
+### 修复
+- **钢笔：拖动锚点/重合点拉手柄调曲线，直接拖段弯曲线**：
+  - 普通拖动已有锚点/首尾重合点 = 拉出或调整**对称方向手柄**（弯曲进入/离开该锚点的曲线，含闭合最后一段）；`Ctrl+拖动` = 移动锚点（保持旧移动能力）；`Alt+点击` = 收回出方向手柄；`Alt+拖手柄` = 单侧调整。
+  - 新增 `PenDragKind.Segment` + `HitTestPenSegment`：未命中锚点/手柄且无未闭合当前路径时，命中闭合路径任意段（含最后一段，最后段优先）→ 拖动平移两端控制点；直线段自动拉出 1/3 共线控制点再跟随光标（中点精确跟随）；平滑锚点保持对称；`Esc` 取消可恢复两端手柄；不再误新增锚点/新路径。
+  - 点击起点闭合且最后锚点与起点重合时，保持按下继续拖 = 拉最后锚点手柄（`Ctrl` 按住则移动最后锚点）。
+  - 工具提示/闭合状态文案更新。
+  - 真实鼠标验证：拖最后锚点（pos 不变、out/in 对称、undo+1）；拖最后段中点（锚点不动、两端手柄改变、undo+1、未新增锚点）；首尾重合点拖动（pos 不变、生成闭合回环曲线、undo+1）。
+- **选择贴图即以所选贴图为底图**：
+  - `SetTargetTexture` 同贴图早退分支：若 `_baseSource != TargetTexture`（底图被 `设为底图…`/工程/PSD 替换）或底图缓存与当前贴图不一致，则强制以所选贴图重建底图、保留图层、标记未保存（旧版直接 return 导致底图不变）。
+  - 切换贴图分支：`_targetTexture` 更新后立即 `_baseSource=TargetTexture`；新增 `ForceBaseFromSelectedTexture()` 在缓存恢复/新建文档后强制重读所选贴图底图并刷新画布/实时预览。
+  - `EnsureBasePixels` 按 `_baseSource`/`_basePixelsFor` 校验：导入底图（`ImportedImage`）与空底图保持，`TargetTexture` 缓存不匹配时重读；避免任何路径沿用旧贴图/旧底图。
+  - 探针：A→B→A 底图 diff=0；底图被替换为导入图片后再次选择当前贴图 → 恢复 `TargetTexture` diff=0；A 编辑→B→A 图层保留且底图=A；真实鼠标点贴图列表切图 → target/base/`_basePixelsFor` 一致 diff=0。
+
+### 验证与回归
+- `V0122PerfProbe`（基线/优化后/6 档连续性）、`V0122VerifyProbe`（增量 vs 全量 GPU/CPU，全部 PASS，max=1）、`V0122Pen2Probe`（钢笔 13/13 + 底图 3/3 PASS）、`V0122BreakProbe`（画笔各环节耗时拆分：PaintUV、CaptureStrokeTiles、预览区间/上传）；
+- 真实鼠标：快速横滑画笔连续、拖锚点拉手柄、拖最后段、拖重合点、点贴图列表切图（均截图+日志，内部证据）；
+- 生产自检：`自检（不改材质）` 23 项 PASS + `自检 v0.12（PSD/GPU/HUD/混合）` 6/6 PASS；
+- 未新增第三方代码/素材/依赖；PSD codec 11 文件未改；`Editor/` 仍 45 文件；`LICENSE.md`/`THIRD_PARTY_NOTICES.md` 未改。
+
 ## v0.12.1 — 变换实时预览 / 图片作选中层底图 / 多图层同时变换 / 钢笔闭合锚点编辑（2026-12-19）
 
 > 四项交互/渲染修复；`.mpmask`/PSD 格式与设置键不变，可直接覆盖升级。验证见 [VALIDATION_REPORT.md](VALIDATION_REPORT.md)；开发证据保留在作者内部工作区，不随公开包分发。

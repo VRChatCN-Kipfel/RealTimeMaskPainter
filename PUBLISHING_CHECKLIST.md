@@ -1,4 +1,4 @@
-# 开源发布检查清单（GitHub / Release）— RealTimeMaskPainter v0.12.1
+# 开源发布检查清单（GitHub / Release）— RealTimeMaskPainter v0.12.2
 
 > 配套 [LICENSE_AUDIT.md](LICENSE_AUDIT.md) / [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。发布前逐项勾选；**本机 `work/`、Unity 工程素材、真实 PSD/贴图/模型、含其内容的截图一律不进公开仓库**。
 
@@ -11,6 +11,7 @@ RealTimeMaskPainter/
 ├─ THIRD_PARTY_NOTICES.md        # 完整第三方版权/许可文本（含 MIT/BSD-3/双许可说明/商标）
 ├─ LICENSE_AUDIT.md              # 本次审核报告
 ├─ PUBLISHING_CHECKLIST.md       # 本清单
+├─ AGENTS.md                     # 仓库/自动化代理规范（每轮远端状态验证、结构、开发/验证、许可与发布红线）
 ├─ README.md / CHANGELOG.md
 ├─ VALIDATION_REPORT.md / OPTIMIZATION_ROUNDS.md / PSD_CODEC_REPORT.md
 ├─ Editor/                       # 插件源码（含 Psd/、Shaders/、LICENSE.md、THIRD_PARTY_NOTICES.md）
@@ -85,12 +86,13 @@ tmp_ps/
 - [ ] `grep -RInE "GPL|AGPL|Copyright \(c\) 20(0[0-9]|1[0-9]|2[0-5])" Editor/` 仅应命中 `THIRD_PARTY_NOTICES.md`/归属注释；无第三方源码头。
 - [ ] `git ls-files | grep -iE "\.(dll|so|dylib|exe|py|psd|psb|png|jpg|jpeg|tga|bmp|ttf|otf)$"` 应仅包含明确自制的测试/截图（当前公开包：无）。
 - [ ] 根目录存在 `LICENSE`（MIT 全文）、`NOTICE`、`THIRD_PARTY_NOTICES.md`（含 psd-tools/ag-psd/PsdPlugin MIT+BSD-3/PhotoCraft MIT OR Apache-2.0 全文与版权、Unity Companion 说明、商标声明）。
+- [ ] 根目录存在 `AGENTS.md`（要求每轮验证远端 issue/PR/落后/Release 状态，并定义项目结构、开发/测试规范、许可/隐私红线与发布流程）；Release zip 根目录同样包含。
 - [ ] unitypackage / zip 内包含 `LICENSE.md`/`THIRD_PARTY_NOTICES.md`（当前包已内置）；重新导出后核对包内 `pathname`。
 - [ ] 无 GPL/AGPL 文件/依赖；未从 ImageMagick/GIMP 等 GPL 项目复制代码。
 - [ ] 真实 PSD/贴图/模型样例未被复制进仓库或截图；如保留样例名，已声明版权与未分发。
 - [ ] 商标声明存在（Adobe/Photoshop/PSD、Unity、Paint.NET、PhotoCraft 等）；未使用其 Logo/图标。
 - [ ] 提交信息/作者邮箱不含隐私；本机路径/用户名已脱敏。
-- [ ] Release 附件：`RealTimeMaskPainter_v0.12.1.unitypackage`、`RealTimeMaskPainter_v0.12.1.zip`、`SHA256SUMS.txt`；资产生成方式/自检说明在 README。
+- [ ] Release 附件：`RealTimeMaskPainter_v0.12.2.unitypackage`、`RealTimeMaskPainter_v0.12.2.zip`、`SHA256SUMS.txt`；资产生成方式/自检说明在 README。
 - [ ] 可选：`CONTRIBUTING.md` 要求原创/兼容 MIT、不接受 GPL 代码与未授权素材；`SECURITY.md`；Issue/PR 模板；DCO/CLA；CI 许可证扫描（`reuse`/`licensee`/`scancode` 或 GitHub Dependency Review）。
 - [ ] 可选：GitHub Release 说明链接 `LICENSE_AUDIT.md`、`THIRD_PARTY_NOTICES.md`；开启 GitHub 的 License 识别（根 `LICENSE`）。
 
@@ -101,4 +103,4 @@ tmp_ps/
 3. 每次发布重新执行本清单与 `LICENSE_AUDIT.md` 审核；版本号/日期更新。
 4. 权利人来函/归属更正：及时响应并在下一版记录。
 
-*Last updated: 2026-12-19 (v0.12.1).*
+*Last updated: 2026-12-19 (v0.12.2).*

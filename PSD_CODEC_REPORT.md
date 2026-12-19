@@ -1,6 +1,6 @@
-# RealTimeMaskPainter v0.12.1 — PSD Codec Report
+# RealTimeMaskPainter v0.12.2 — PSD Codec Report
 
-> v0.12.1：PSD 编解码模块（`Editor/Psd/` 11 文件）与 v0.12.0 完全相同，未改动；本报告内容沿用 v0.12.0 验证结果。
+> v0.12.1 / v0.12.2：PSD 编解码模块（`Editor/Psd/` 11 文件）与 v0.12.0 完全相同，未改动；本报告内容沿用 v0.12.0 验证结果。
 
 Module: `Yuwanovo.MaskPainter.Psd` — pure C# PSD reader / baker / writer.
 Source: `work/psd_codec/src/*.cs` (11 files, ~7.1k lines). Tests & logs: `work/psd_codec/tests/`,

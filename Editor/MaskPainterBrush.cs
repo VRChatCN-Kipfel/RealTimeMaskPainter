@@ -16,6 +16,7 @@ namespace Yuwanovo.MaskPainter
 
     /// <summary>
     /// CPU 端 RGBA 彩色画笔（straight RGB + alpha 覆盖度）。
+    /// v0.12.2：任意长跳跃都连续插值（取消 radius*6 截断，消除快速滑动断点）；径向 alpha 查表 + 透明底/同色快路径。
     /// - RGB 存颜色（straight，不预乘 alpha）
     /// - Alpha 存已绘制覆盖度
     /// - 直接修改图层像素数组，不再上传 Texture2D（由调用方统一刷新预览/贴图）
@@ -59,12 +60,13 @@ namespace Yuwanovo.MaskPainter
             {
                 Vector2 a = UvToPixel(uvA, canvasWidth, canvasHeight);
                 float dist = Vector2.Distance(a, b);
-                float maxInterp = Mathf.Max(8f, settings.radiusPixels * 6f);
-                if (dist > 0.01f && dist <= maxInterp)
+                if (dist > 0.01f)
                 {
-                    // 保持原笔触密度：步距 = radius * 0.2，最多 256 步。
+                    // v0.12.2：快速滑动时鼠标事件间距可达数百~上千画布像素。
+                    // 取消旧版 dist>radius*6 直接单点落笔的截断（会造成明显断点/漏段）；
+                    // 任意长跳跃都按 步距=radius*0.2 连续插值，上限 4096 步防止极端卡顿。
                     int steps = Mathf.CeilToInt(dist / Mathf.Max(1f, settings.radiusPixels * 0.2f));
-                    steps = Mathf.Min(steps, 256);
+                    steps = Mathf.Clamp(steps, 1, 4096);
                     for (int i = 1; i <= steps; i++)
                     {
                         float t = i / (float)steps;
@@ -75,6 +77,38 @@ namespace Yuwanovo.MaskPainter
             }
 
             StampAt(pixels, width, height, originX, originY, canvasWidth, canvasHeight, b, settings);
+        }
+
+        // v0.12.2：按 (radius, hardness, strength) 缓存径向 alpha LUT；每个像素只做 d2→LUT 查表，避免逐像素 sqrt/smoothstep。
+        private static float _profileRadius = -1f, _profileHardness = -1f, _profileStrength = -1f;
+        private static float[] _profileAlpha;
+        private static float _profileEdge = 1f;
+
+        private static float[] GetAlphaProfile(float r, float hardness, float strength, out float edge)
+        {
+            edge = Mathf.Lerp(1f, 0.02f, Mathf.Clamp01(hardness));
+            if (_profileAlpha != null && Mathf.Abs(_profileRadius - r) < 1e-4f && Mathf.Abs(_profileHardness - hardness) < 1e-4f &&
+                Mathf.Abs(_profileStrength - strength) < 1e-4f)
+            {
+                edge = _profileEdge;
+                return _profileAlpha;
+            }
+            int maxD2 = Mathf.CeilToInt(r * r);
+            var lut = new float[maxD2 + 1];
+            float invR = 1f / r;
+            float invEdge = 1f / Mathf.Max(1e-5f, edge);
+            for (int i = 0; i <= maxD2; i++)
+            {
+                float d = Mathf.Sqrt(i);
+                if (d > r) { lut[i] = 0f; continue; }
+                float t = Mathf.Clamp01(1f - d * invR);
+                float f = Mathf.Clamp01(t * invEdge);
+                f = f * f * (3f - 2f * f);
+                lut[i] = Mathf.Clamp01(f * strength);
+            }
+            _profileRadius = r; _profileHardness = hardness; _profileStrength = strength;
+            _profileAlpha = lut; _profileEdge = edge;
+            return lut;
         }
 
         private static void StampAt(Color32[] pixels, int width, int height, int originX, int originY, int canvasWidth, int canvasHeight, Vector2 center, MaskBrushSettings s)
@@ -92,38 +126,46 @@ namespace Yuwanovo.MaskPainter
             if (x0 > x1 || y0 > y1) return;
 
             float rr = r * r;
-            float edge = Mathf.Lerp(1f, 0.02f, Mathf.Clamp01(s.hardness));
+            float edge;
+            float[] lut = GetAlphaProfile(r, s.hardness, s.strength, out edge);
+            int lutMax = lut.Length - 1;
             byte[] selectionMask = s.selectionMask;
             bool clipSelection = selectionMask != null && selectionMask.Length == canvasWidth * canvasHeight;
+            bool erase = s.erase;
+            Color32 fullColor = new Color32(s.color.r, s.color.g, s.color.b, 255);
+            const float kInv255 = 1f / 255f;
+            float cr = s.color.r, cg = s.color.g, cb = s.color.b;
+            byte crb = s.color.r, cgb = s.color.g, cbb = s.color.b;
 
             for (int y = y0; y <= y1; y++)
             {
                 int canvasY = y + originY;
                 float dy = (canvasY + 0.5f) - center.y;
+                float dy2 = dy * dy;
+                if (dy2 > rr) continue;
+                int rowBase = y * width;
+                int selRow = canvasY * canvasWidth;
                 for (int x = x0; x <= x1; x++)
                 {
                     int canvasX = x + originX;
                     float dx = (canvasX + 0.5f) - center.x;
-                    float d2 = dx * dx + dy * dy;
+                    float d2 = dx * dx + dy2;
                     if (d2 > rr) continue;
-                    float d = Mathf.Sqrt(d2);
-                    float t = Mathf.Clamp01(1f - d / r);
-                    float f = Mathf.Clamp01(t / edge);
-                    f = f * f * (3f - 2f * f);
-                    float alpha = Mathf.Clamp01(f * s.strength);
+                    int di = (int)d2;
+                    if (di > lutMax) continue;
+                    float alpha = lut[di];
                     if (alpha <= 0f) continue;
-
-                    int idx = y * width + x;
+                    int idx = rowBase + x;
                     if (clipSelection)
                     {
-                        int cov = selectionMask[canvasY * canvasWidth + canvasX];
+                        int cov = selectionMask[selRow + canvasX];
                         if (cov == 0) continue;
-                        alpha *= cov / 255f;
-                        if (alpha <= 0f) continue;
+                        if (cov < 255) { alpha *= cov * kInv255; if (alpha <= 0f) continue; }
                     }
-                    if (s.erase)
+                    if (erase)
                     {
                         // 橡皮擦：与画笔共用同一 alpha（软边×强度×选区覆盖度），只把混合改为 alpha 擦除。
+                        if (alpha >= 0.999f) { pixels[idx] = new Color32(0, 0, 0, 0); continue; }
                         Color32 old = pixels[idx];
                         int newAlpha = Mathf.RoundToInt(old.a * (1f - alpha));
                         if (newAlpha <= 0)
@@ -137,9 +179,30 @@ namespace Yuwanovo.MaskPainter
                         }
                         continue;
                     }
-                    Color32 blended = SourceOver(pixels[idx], s.color, alpha);
-                    if (blended.a == 0) continue;
-                    pixels[idx] = blended;
+                    if (alpha >= 0.999f) { pixels[idx] = fullColor; continue; }
+                    Color32 dst = pixels[idx];
+                    // 与 SourceOver 完全同结果的内联快速路径（透明底/同色不透明直接短路）。
+                    if (dst.a == 0)
+                    {
+                        int outA0 = Mathf.RoundToInt(alpha * 255f);
+                        pixels[idx] = new Color32(crb, cgb, cbb, (byte)(outA0 < 0 ? 0 : (outA0 > 255 ? 255 : outA0)));
+                        continue;
+                    }
+                    if (dst.a == 255 && dst.r == crb && dst.g == cgb && dst.b == cbb) continue;
+                    float da = dst.a * kInv255;
+                    float keep = da * (1f - alpha);
+                    float oa = alpha + keep;
+                    if (oa <= 1e-6f) { pixels[idx] = new Color32(0, 0, 0, 0); continue; }
+                    float inv = 1f / oa;
+                    int outR = Mathf.RoundToInt((cr * alpha + dst.r * keep) * inv);
+                    int outG = Mathf.RoundToInt((cg * alpha + dst.g * keep) * inv);
+                    int outB = Mathf.RoundToInt((cb * alpha + dst.b * keep) * inv);
+                    int outA = Mathf.RoundToInt(oa * 255f);
+                    pixels[idx] = new Color32(
+                        (byte)(outR < 0 ? 0 : (outR > 255 ? 255 : outR)),
+                        (byte)(outG < 0 ? 0 : (outG > 255 ? 255 : outG)),
+                        (byte)(outB < 0 ? 0 : (outB > 255 ? 255 : outB)),
+                        (byte)(outA < 0 ? 0 : (outA > 255 ? 255 : outA)));
                 }
             }
         }
