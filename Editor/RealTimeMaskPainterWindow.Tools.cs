@@ -100,6 +100,8 @@ namespace Yuwanovo.MaskPainter
         private void CleanupTools()
         {
             EditorApplication.update -= OnEditorUpdate;
+            EditorApplication.delayCall -= FlushPendingColorPicker;
+            MaskPainterColorPickerWindow.CloseForOwner(this);
             DestroySelectionOverlay();
             DestroyPenOverlay();
             CleanupSelectionTools();
@@ -250,7 +252,7 @@ namespace Yuwanovo.MaskPainter
             }
             else
             {
-                EditorGUILayout.LabelField("前景 " + ColorHex(_fgColor) + " · 背景 " + ColorHex(_bgColor) + "（左键前景；Shift+左键背景；Alt+左键吸色；右侧调色板取色）", EditorStyles.wordWrappedMiniLabel);
+            EditorGUILayout.LabelField("前景 " + ColorHex(_fgColor) + " · 背景 " + ColorHex(_bgColor) + "（左键前景；Shift+左键背景；Alt+左键吸色；右侧色块/调色器调色）", EditorStyles.wordWrappedMiniLabel);
                 if (_hasSelection) EditorGUILayout.LabelField("当前有选区：画笔只画选区内；填充/反相/清空也只影响选区内。", EditorStyles.wordWrappedMiniLabel);
             }
             float maxBrush = Mathf.Clamp(Mathf.Min(_maskW, _maskH), 2f, 512f);
@@ -297,8 +299,8 @@ namespace Yuwanovo.MaskPainter
         private void DrawPenToolOptions()
         {
             EditorGUILayout.LabelField("钢笔（贝塞尔）", EditorStyles.boldLabel);
-            EditorGUILayout.LabelField("单击=角点；按住拖动=平滑点（拉出对称手柄）。点击起点=吸附闭合。闭合后：拖动锚点/重合点=拉出或调整对称手柄（弯曲相邻段，含最后一段）；Ctrl+拖动锚点=移动锚点；直接拖动路径段=弯曲该段曲线。", EditorStyles.wordWrappedMiniLabel);
-            EditorGUILayout.LabelField("Alt+点击锚点=只收回出方向手柄；Alt+拖手柄=只调该侧；Esc=取消拖动/未闭合路径；Ctrl+Enter=合并转选区。", EditorStyles.wordWrappedMiniLabel);
+            EditorGUILayout.LabelField("单击=角点；拖动=平滑点；点起点闭合。闭合后拖锚点/重合点=调对称手柄；Ctrl+拖锚点=移动；拖路径段=弯曲线段。", EditorStyles.wordWrappedMiniLabel);
+            EditorGUILayout.LabelField("Alt+点锚点=收出一侧手柄；Alt+拖手柄=单侧；Ctrl+Enter=合并转选区；Esc=取消。", EditorStyles.wordWrappedMiniLabel);
             if (_penContours.Count > 0 || _penCurrent.Count > 0)
             {
                 EditorGUILayout.LabelField("路径：" + _penContours.Count + " 条闭合 / 当前 " + _penCurrent.Count + " 个锚点", EditorStyles.miniLabel);

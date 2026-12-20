@@ -463,12 +463,12 @@ namespace Yuwanovo.MaskPainter
         private void DrawEyedropperToolOptions()
         {
             EditorGUILayout.LabelField("吸管", EditorStyles.boldLabel);
-            EditorGUILayout.LabelField("左键点击画布取色 → 前景色；Shift+左键 → 背景色。画笔/橡皮擦下 Alt+左键也可临时吸前景色（沿用这里的取样范围/大小）。", EditorStyles.wordWrappedMiniLabel);
+            EditorGUILayout.LabelField("左键取前景、Shift+左键取背景（画笔/橡皮下 Alt+左键临时吸前景）；点击才取色，悬停预览色块/hex。", EditorStyles.wordWrappedMiniLabel);
             _eyedropperSource = EditorGUILayout.Popup("取样范围", Mathf.Clamp(_eyedropperSource, 0, EyedropperSourceNames.Length - 1), EyedropperSourceNames);
             _eyedropperSampleIndex = EditorGUILayout.Popup("取样大小", Mathf.Clamp(_eyedropperSampleIndex, 0, EyedropperSampleNames.Length - 1), EyedropperSampleNames);
-            EditorGUILayout.LabelField("光标：十字准星 + 中心 1px 点（3×3/5×5 显示取样范围框）；悬停显示色块与 hex 预览，点击才取色。", EditorStyles.wordWrappedMiniLabel);
-            EditorGUILayout.LabelField("合成结果（画布所见）：按当前画布显示模式取屏幕所见颜色（原图半透明先叠在画布底色上，再叠可见图层；模式 1 用“半透明叠加”比例；黑白模式取灰度）；当前图层：活动图层按覆盖度平均的直色；原图：原始贴图 RGB。", EditorStyles.wordWrappedMiniLabel);
-            EditorGUILayout.LabelField("取色后调色板与渐变的“前景/背景”同步更新；3×3/5×5 用于平均掉噪点或 AA 边缘。", EditorStyles.miniLabel);
+            EditorGUILayout.LabelField("光标：十字准星 + 中心 1px 点；3×3/5×5 显示取样框。", EditorStyles.wordWrappedMiniLabel);
+            EditorGUILayout.LabelField("合成结果=当前画布所见（含显示模式/底色/叠加；黑白取灰度）；当前图层=活动层覆盖度平均；原图=原始贴图 RGB。", EditorStyles.wordWrappedMiniLabel);
+            EditorGUILayout.LabelField("取色后前景/背景、右侧颜色区与调色器同步；3×3/5×5 用于平均噪点/AA 边缘。", EditorStyles.miniLabel);
             EditorGUILayout.LabelField("当前：前景 " + ColorHex(_fgColor) + " · 背景 " + ColorHex(_bgColor), EditorStyles.miniLabel);
         }
 
@@ -664,7 +664,7 @@ namespace Yuwanovo.MaskPainter
             int shape = EditorGUILayout.Popup("形状", _marqueeEllipse ? 1 : 0, new[] { "矩形", "椭圆" });
             _marqueeEllipse = shape == 1;
             _marqueeAntiAlias = EditorGUILayout.Toggle(new GUIContent("抗锯齿", "椭圆/矩形边缘按覆盖度柔化（0–255）"), _marqueeAntiAlias);
-            EditorGUILayout.LabelField("按住左键拖出选框，松开建立选区；Shift 加选 / Alt 减选（覆盖上方模式）；Esc 取消当前拖动。选框与其它选区一样固定并裁剪后续绘画。", EditorStyles.wordWrappedMiniLabel);
+            EditorGUILayout.LabelField("按住左键拖出选框，松开建立选区；Shift 加选 / Alt 减选；Esc 取消。", EditorStyles.wordWrappedMiniLabel);
         }
 
         // ------------------------------------------------------------
@@ -697,7 +697,6 @@ namespace Yuwanovo.MaskPainter
                 GUILayout.FlexibleSpace();
                 if (GUILayout.Button(new GUIContent("打开…", "打开 .mpmask 工程（Ctrl+O）"), EditorStyles.miniButton, GUILayout.Width(42f), GUILayout.Height(18f))) OpenProjectDialog();
                 if (GUILayout.Button(new GUIContent("新建", "新建空白文档（1024×1024，透明底图）"), EditorStyles.miniButton, GUILayout.Width(34f), GUILayout.Height(18f))) NewBlankDocument(1024, 1024);
-                if (GUILayout.Button(new GUIContent("设置", "保存格式、自动保存、场景保存锁定、撤销/内存、GPU、HUD 等"), EditorStyles.miniButton, GUILayout.Width(36f), GUILayout.Height(18f))) OpenSettingsDialog();
             }
             using (new EditorGUILayout.HorizontalScope())
             {

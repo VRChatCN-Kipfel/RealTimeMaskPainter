@@ -17,7 +17,7 @@
 ![Platform](https://img.shields.io/badge/platform-Windows%2010%20x64-0ea5e9.svg)
 ![Editor-only](https://img.shields.io/badge/Editor--only-yes-8b5cf6.svg)
 ![Runtime deps](https://img.shields.io/badge/runtime%20deps-0-ffb86b.svg)
-![Version](https://img.shields.io/badge/version-v0.12.6-7c5cff.svg)
+![Version](https://img.shields.io/badge/version-v0.12.7-7c5cff.svg)
 ![GitHub](https://img.shields.io/badge/GitHub-VRChatCN--Kipfel%2FRealTimeMaskPainter-181717.svg?logo=github&logoColor=white)
 
 **[詳細ユーザーガイド（中国語）](USER_GUIDE.md) · [変更履歴](CHANGELOG.md) · [検証レポート](VALIDATION_REPORT.md) · [PSD 連携レポート](PSD_CODEC_REPORT.md) · [リポジトリ規約](AGENTS.md) · [ライセンス監査](LICENSE_AUDIT.md)**
@@ -37,6 +37,7 @@ RealTimeMaskPainter は、このループを Unity エディターの中に移�
 - 🖼️ **テクスチャを選ぶ = 既定のベースレイヤー**：左の「テクスチャ」一覧で選択すると、レイヤーパネルに既定のベースレイヤーとして表示されます（サムネイル=テクスチャ、名前=テクスチャ名）。そのまま描画・消去・塗りつぶし・変形・Undo が可能。旧プロジェクトは自動移行され、独立したベース画像は重ね合わせなくなりました。
 - 🪄 **クイック選択 = ひと房をワンクリック**：テクスチャに UV グリッドがあるとき、クイック選択で髪のひと房をクリックすると、その位置の UV 島（領域）が UV エッジに沿って即座に選択され、そのまま塗りつぶし・描画できるマスク選択範囲になります。隣り合う房も区別（Shift 加算 / Alt 減算）、UV がない場合は色ベースのクイック選択へ自動フォールバック。
 - 🎯 **UV クイック選択が使いやすく**：UV モードは大きなブラシ円ではなくクリック用ターゲットカーソル（四隅ブラケット + 十字 + UV タグ）に。左パネルはスリム化（画像/PSD 説明短縮、リアルタイムプレビュー 3 行、ロード入口削除でもドラッグインは利用可）。クイック選択に **エッジ拡張**（0–32px、既定 0、リセット可）を追加し、選択範囲をリアルタイム拡張してアリの行列/ピクセル数を同期更新。UV 島内部の隙間は自動補完（穴・内側アリなし）、オーバーレイは再描画ごとにクリアされ現在の選択範囲の輪郭のみ表示。
+- 🎨 **PS 風カラーピッカー + すっきりしたパネル**：前景/背景スウォッチをクリックするとカラーピッカーが開き（HSL / RGB / 色番号入力、既定 12 色 +「マイスウォッチ」追加/削除・ローカル保存）、設定は上部ツールバーへ移動。レイヤーの上下矢印を削除しドラッグ並べ替えに統一、長い説明文を短縮・文言修正。
 - 🧱 **単一レイヤーのマスクツールではない**：Photoshop ライクなレイヤー、グループ、不透明度、26 種のブレンドモード、**キャンバス外ピクセルを切り取らず保持**、さらに複数レイヤー/グループの一括自由変形。
 - 🔄 **PSD 双方向連携**：純 C# のコーデック（実行時に Photoshop を呼び出しません）。グループ/非表示レイヤー/クリッピング/調整レイヤー/効果/テキストキャッシュ/スマートオブジェクトキャッシュ/マスクを読み込み、ピクセルレイヤー + グループ + 非表示レイヤー + 合成画像 + ベースレイヤーマーカーを書き出し、再読み込みで検証。
 - ⚡ **2K/4K テクスチャ向け設計**：GPU 合成（GPU 優先 / 自動 / CPU 優先、自動フォールバック）と CPU 参照実装を併用。2048² の多レイヤー合成が秒単位からミリ秒単位へ。
@@ -135,7 +136,7 @@ git clone https://github.com/VRChatCN-Kipfel/RealTimeMaskPainter.git
 | 項目 | 結果 |
 |---|---|
 | 本番セルフテスト | 旧 `自检（不改材质）` **23 項目 PASS**、`自检 v0.12（PSD/GPU/HUD/混合）` **6/6 PASS** |
-| バージョン回帰 | v0.12.6：`V0126Probe` **15 PASS**（大 UV 島の内部穴埋め 884,917 px/閉鎖穴 0、旧穴クリック、小島→大島→+2→+4→リセット→連続→ants tick のオーバーレイ輪郭が完全一致、リセット==raw、隣接島が非重複、+2 塗りつぶし/Undo、合成リング深穴フォールバック、孔内独立島/重複島クリック可）+ 実マウス大島 880,548→+2 908,920 px；v0.12.5：`V0125Probe` **8 PASS**（ExpandSelection r0/r1/r2、UV 選択のリアルタイム拡張+アリの行列/ピクセル数同期、拡張後選択の塗りつぶし+Undo、加算/減算後の全体拡張、カラー選択の拡張、コンテキスト無効化、リアルタイム切替/モード永続化、ロード UI 削除でもドラッグイン経路が動作）+ 実マウスでのターゲットカーソル/房クリック/+2px 拡張スクリーンショット + 1818×1000 レイアウト；v0.12.4：`V0124Probe` **16 PASS**（UV 島構築 50 島、クリック選択=島ラスタライズ、最大島 5,194 三角形/160ms、隣接島が重ならない、空白クリックで非選択、3px スナップ、Shift 加算、Alt ハード減算、塗りつぶし+Undo、カラーモード、UV なしフォールバック、512² テクスチャ）+ 実マウスで小/高房クリック・マスク塗りつぶし・実 Alt+Z。v0.12.3：`V0123Probe` **20/20 PASS** + 実マウス移行/描画/Alt+Z。v0.12.2：`V0122PerfProbe` / `V0122VerifyProbe` / `V0122Pen2Probe` / `V0122BreakProbe` PASS + 実マウス高速ドラッグ/アンカードラッグ/区間ドラッグ/一致点/テクスチャ切替検証（プローブは納品前に削除） |
+| バージョン回帰 | v0.12.7：`V0127ColorLayers` **16 PASS** + `V0127Selection` **8 PASS**（HSL/RGB/色番号入力、スウォッチ追加/永続化/削除、背景ターゲット、キャンセル、取色した色で実描画、設定入口/設定ウィンドウ、レイヤードラッグ並べ替え+Undo、複製/削除/Undo、プロジェクト保存/読込；UV 選択/拡張/オーバーレイ/塗り/Undo/カラー回帰）+ 設定実クリック + ピッカー UI 実写；v0.12.6：`V0126Probe` **15 PASS**（大 UV 島の内部穴埋め 884,917 px/閉鎖穴 0、旧穴クリック、小島→大島→+2→+4→リセット→連続→ants tick のオーバーレイ輪郭が完全一致、リセット==raw、隣接島が非重複、+2 塗りつぶし/Undo、合成リング深穴フォールバック、孔内独立島/重複島クリック可）+ 実マウス大島 880,548→+2 908,920 px；v0.12.5：`V0125Probe` **8 PASS**（ExpandSelection r0/r1/r2、UV 選択のリアルタイム拡張+アリの行列/ピクセル数同期、拡張後選択の塗りつぶし+Undo、加算/減算後の全体拡張、カラー選択の拡張、コンテキスト無効化、リアルタイム切替/モード永続化、ロード UI 削除でもドラッグイン経路が動作）+ 実マウスでのターゲットカーソル/房クリック/+2px 拡張スクリーンショット + 1818×1000 レイアウト；v0.12.4：`V0124Probe` **16 PASS**（UV 島構築 50 島、クリック選択=島ラスタライズ、最大島 5,194 三角形/160ms、隣接島が重ならない、空白クリックで非選択、3px スナップ、Shift 加算、Alt ハード減算、塗りつぶし+Undo、カラーモード、UV なしフォールバック、512² テクスチャ）+ 実マウスで小/高房クリック・マスク塗りつぶし・実 Alt+Z。v0.12.3：`V0123Probe` **20/20 PASS** + 実マウス移行/描画/Alt+Z。v0.12.2：`V0122PerfProbe` / `V0122VerifyProbe` / `V0122Pen2Probe` / `V0122BreakProbe` PASS + 実マウス高速ドラッグ/アンカードラッグ/区間ドラッグ/一致点/テクスチャ切替検証（プローブは納品前に削除） |
 | PSD サンプル | 実サンプル 7 件（4096²、124 レイヤー、調整 54、グループ 19 を含む）：再合成 vs PSD 合成画像 **mean 0.00〜1.10 / 255**、書き出し→再読み込み changedPixels=0。PS 2023（24.5.0）での開いて検証、PS 生成の調整レイヤー治具も検証（全効果の個別 PS 検証ではない。制限参照） |
 | GPU vs CPU | キャンバスプレビュー / 可視合成 / カラー・グレースケール書き出し / 変形リサンプル **max ≤ 1**。20 種ブレンドの負荷テスト max ≤ 3。1〜8 レイヤーで 22〜138 倍高速（RX 6900 XT / D3D11） |
 | 実入力 | 実マウスでの描画/Undo、実 `Ctrl+S` / `Ctrl+Alt+S` / `Ctrl+Shift+S` / `Alt+Z`、シーン保存ロックの実検証、PSD インポート確認/設定/書き出しダイアログの撮影 |
@@ -169,7 +170,7 @@ git clone https://github.com/VRChatCN-Kipfel/RealTimeMaskPainter.git
 - **`Editor/Psd/`**：独自の純 C# PSD リーダー/ライター/ラスタライザー/調整/効果（約 7.1k 行、サードパーティのランタイム依存なし）。
 - **GPU**：`MaskGpuCompositor` + `Hidden/MaskPainterCompose`（4 パス：BASE/LAYER/COPY/TRANSFORM。`ARGBHalf` 中間 RT + 1 回の量子化。レイヤーテクスチャは `(id, version, ref, bounds)` でキャッシュ。2 GB を超えるテクスチャ予算では CPU にフォールバック）。
 - **HUD**：`HardwareSampler`（Windows PDH の `\GPU Engine(*)\Utilization Percentage` から 3D + High Priority 3D、`\GPU Adapter Memory(*)\Dedicated Usage`、`K32GetProcessMemoryInfo`、DXGI のアダプター名。バックグラウンドスレッド + 25 ms タイムアウト + キャッシュ。ネットワーク/外部プロセスなし）。
-- **検証**：本番セルフテスト 2 系統。開発用プローブ 9 種（Core/Project/Image/Undo/Flow/GPU/PSD/PSD-Ext/Dialog）と v0.12.1/v0.12.2/v0.12.3/v0.12.4/v0.12.5/v0.12.6 の回帰プローブ（納品前に削除）。PS 2023 はテスト治具/開いての確認のみに使用し、実行時には呼び出しません。
+- **検証**：本番セルフテスト 2 系統。開発用プローブ 9 種（Core/Project/Image/Undo/Flow/GPU/PSD/PSD-Ext/Dialog）と v0.12.1/v0.12.2/v0.12.3/v0.12.4/v0.12.5/v0.12.6/v0.12.7 の回帰プローブ（納品前に削除）。PS 2023 はテスト治具/開いての確認のみに使用し、実行時には呼び出しません。
 - **ドキュメント**：[README.md](README.md)（中国語）· [README_EN.md](README_EN.md)（英語）· [USER_GUIDE.md](USER_GUIDE.md)（詳細ガイド、中国語）· [VALIDATION_REPORT.md](VALIDATION_REPORT.md) · [PSD_CODEC_REPORT.md](PSD_CODEC_REPORT.md) · [OPTIMIZATION_ROUNDS.md](OPTIMIZATION_ROUNDS.md) · [CHANGELOG.md](CHANGELOG.md) · [LICENSE_AUDIT.md](LICENSE_AUDIT.md) · [PUBLISHING_CHECKLIST.md](PUBLISHING_CHECKLIST.md) · [AGENTS.md](AGENTS.md) · [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) · [NOTICE](NOTICE) · [LICENSE](LICENSE)。
 
 ---

@@ -1139,16 +1139,16 @@ namespace Yuwanovo.MaskPainter
             bool uvRefs = HasUvMeshRefs();
             if (uvRefs)
             {
-                EditorGUILayout.LabelField("UV 网格：可用（来自场景网格 UV0；点击发撮→按 UV 边缘选中整个 UV 区域）", EditorStyles.wordWrappedMiniLabel);
+                EditorGUILayout.LabelField("UV 网格：可用（场景网格 UV0；点击发撮→按 UV 边缘选中整岛）", EditorStyles.wordWrappedMiniLabel);
             }
             else
             {
-                EditorGUILayout.LabelField("UV 网格：当前贴图未关联场景网格 UV（自动→颜色快速选择；可先点左侧“扫描整个场景”）", EditorStyles.wordWrappedMiniLabel);
+                EditorGUILayout.LabelField("UV 网格：未关联当前贴图（自动→颜色；可先点左侧“扫描整个场景”）", EditorStyles.wordWrappedMiniLabel);
             }
             bool useUv = _quickUvMode == 1 || (_quickUvMode == 0 && uvRefs);
             if (useUv)
             {
-                EditorGUILayout.LabelField("UV 区域：单击发撮→选中所在 UV 岛（按 UV 边缘，2×2 抗锯齿）；Shift 加选 / Alt 减选；空白不选（3px 吸附）；拖动不累计。", EditorStyles.wordWrappedMiniLabel);
+                EditorGUILayout.LabelField("UV 区域：单击发撮→选 UV 岛（2×2 抗锯齿）；Shift 加选 / Alt 减选；空白不选（3px 吸附）。", EditorStyles.wordWrappedMiniLabel);
             }
             else if (_quickUvMode == 1)
             {
@@ -1156,7 +1156,7 @@ namespace Yuwanovo.MaskPainter
             }
             else
             {
-                EditorGUILayout.LabelField("颜色：按住左键涂抹，连续选中相近颜色区域；Shift 加选 / Alt 减选；[ ] 调笔刷；Esc 取消当前笔画。", EditorStyles.wordWrappedMiniLabel);
+                EditorGUILayout.LabelField("颜色：按住左键涂抹选相近颜色；Shift 加选 / Alt 减选；[ ] 调笔刷；Esc 取消。", EditorStyles.wordWrappedMiniLabel);
             }
             if (!useUv)
             {
@@ -1165,13 +1165,9 @@ namespace Yuwanovo.MaskPainter
                 _quickTolerance = Mathf.RoundToInt(EditorGUILayout.Slider("颜色容差", _quickTolerance, 0, 128));
                 _quickAutoEnhance = EditorGUILayout.Toggle(new GUIContent("边缘增强", "在选区外缘加 1px 过渡覆盖度，减少锯齿（类似 PS Auto-Enhance）"), _quickAutoEnhance);
             }
-            else
-            {
-                EditorGUILayout.LabelField("UV 区域模式：单击即选；笔刷大小/颜色容差仅“颜色”模式使用。顶部“UV网格”只控制网格线显示。", EditorStyles.wordWrappedMiniLabel);
-            }
             if (_quickExpandHasContext && _selection != null && _hasSelection && ReferenceEquals(_selection, _quickExpandApplied))
             {
-                EditorGUILayout.LabelField("当前选区来自最近一次快速选择" + (_quickExpandPx > 0 ? "（已外扩 +" + _quickExpandPx + "px）" : "（未拓补）") + "；调整“边缘拓补”会实时更新选区/蚂蚁线/像素统计。", EditorStyles.wordWrappedMiniLabel);
+                EditorGUILayout.LabelField("当前选区来自最近一次快速选择" + (_quickExpandPx > 0 ? "（已外扩 +" + _quickExpandPx + "px）" : "（未拓补）") + "；调“边缘拓补”实时更新。", EditorStyles.wordWrappedMiniLabel);
             }
         }
 
@@ -1181,7 +1177,7 @@ namespace Yuwanovo.MaskPainter
             _lassoMode = GUILayout.Toolbar(_lassoMode, new[] { "新建", "加选", "减选" });
             _lassoAntiAlias = EditorGUILayout.Toggle("抗锯齿", _lassoAntiAlias);
             _lassoFeatherPx = EditorGUILayout.Slider("羽化(px)", _lassoFeatherPx, 0f, 24f);
-            EditorGUILayout.LabelField("按住左键在画布上自由描边，松开自动闭合成选区；Shift 加选 / Alt 减选（覆盖上方模式）；Esc 取消当前套索。", EditorStyles.wordWrappedMiniLabel);
+            EditorGUILayout.LabelField("按住左键描边，松开闭合成选区；Shift 加选 / Alt 减选；Esc 取消。", EditorStyles.wordWrappedMiniLabel);
         }
 
         private void DrawGradientToolOptions()
@@ -1191,8 +1187,8 @@ namespace Yuwanovo.MaskPainter
             _gradientPreset = EditorGUILayout.Popup("颜色", _gradientPreset, GradientPresetNames);
             _gradientReverse = EditorGUILayout.Toggle("反向", _gradientReverse);
             _gradientOpacity = EditorGUILayout.Slider("不透明度", _gradientOpacity, 0f, 1f);
-            EditorGUILayout.LabelField("按住左键在画布上拖动：起点=第一种颜色，终点=第二种颜色；按住 Shift 约束到 45°。松开后自动在当前层上方新建「渐变 N」图层（选中分组则建在组内），不会破坏当前层；有选区时只填充选区内。Esc 取消当前拖动。", EditorStyles.wordWrappedMiniLabel);
-            EditorGUILayout.LabelField("渐变类型参考 PS：线性 / 径向 / 角度（绕起点逆时针扫一圈）/ 反射（起点两侧镜像）/ 菱形。", EditorStyles.miniLabel);
+            EditorGUILayout.LabelField("按住左键拖出方向（起点→终点）；Shift 约束 45°；松开在当前层上方新建「渐变 N」层（不涂改当前层），有选区只填选区内；Esc 取消。", EditorStyles.wordWrappedMiniLabel);
+            EditorGUILayout.LabelField("类型：线性 / 径向 / 角度 / 反射 / 菱形（参考 PS）。", EditorStyles.miniLabel);
             if (_hasSelection) EditorGUILayout.LabelField("当前选区：" + _selectionCount + " 像素（渐变仅填充选区内）", EditorStyles.miniLabel);
         }
     }

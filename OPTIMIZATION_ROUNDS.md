@@ -1,8 +1,21 @@
-# 优化与迭代记录 — v0.12.6
+# 优化与迭代记录 — v0.12.7
 
-> v0.12.5 / v0.12.4 / v0.12.3 / v0.12.2 / v0.12.1 / v0.12.0 的完整实施轮次见下方保留章节；v0.11.2 及更早的轮次记录见内部归档 `archive/OPTIMIZATION_ROUNDS_v0.11.2.md`（不随公开包分发）。本文件顶部新增 v0.12.6 轮次，下方保留 v0.12.5 / v0.12.4 / v0.12.3 / v0.12.2 / v0.12.1 / v0.12.0 记录。
+> v0.12.6 / v0.12.5 / v0.12.4 / v0.12.3 / v0.12.2 / v0.12.1 / v0.12.0 的完整实施轮次见下方保留章节；v0.11.2 及更早的轮次记录见内部归档 `archive/OPTIMIZATION_ROUNDS_v0.11.2.md`（不随公开包分发）。本文件顶部新增 v0.12.7 轮次，下方保留 v0.12.6 / v0.12.5 / v0.12.4 / v0.12.3 / v0.12.2 / v0.12.1 / v0.12.0 记录。
 >
 > 公开版说明：`archive/` 与含用户/第三方素材的截图、真实样例、PS 夹具仅保留在作者内部工作区，不随公开包分发；文中真实样例名仅用于说明验证覆盖（版权归原作者）。开源合规审核见 [LICENSE_AUDIT.md](LICENSE_AUDIT.md)。
+
+## v0.12.7 轮次（界面优化 / PS 式调色器 / 质量加固）
+
+### A. 需求与实现
+- **设置入口**：底部保存栏移除 `设置`；顶部画布工具栏 `GUILayout.FlexibleSpace()` 后加 `设置`（44×22，tooltip 保留）；实点验证打开设置窗、关闭后主窗状态保持。
+- **移除图层上下移**：删除 `↑/↓` 按钮及死方法 `MoveSelected`；拖动排序（`HandleLayerListMouse`/`ComputeLayerDropTarget`/`ApplyLayerDrop`）未改；合成鼠标事件验证 3 层排序+撤销，复制/删除/撤销。
+- **PS 式调色器**（`MaskPainterColorPickerWindow.cs` 新文件）：点击色块/hex → `OpenColorPickerForSwatch` → 延迟 `EditorApplication.delayCall` → `Open`；HSL/RGB/Hex 输入（`ApplyHslValues`/`ApplyRgbValues`/`ApplyHexValue` 与输入框同一路径）、原色/新色、默认 12 色+我的色号（`MaskPainterColorPalette`，EditorPrefs）、添加/移除、确定/取消、实时应用/恢复；背景目标独立；前景/背景实际画笔命中验证；主面板 HSV/色块/按钮 tooltip 更新；清理时取消 delayCall + 关窗。
+- **自动优化**：精简吸管/钢笔/选框/套索/渐变/快速选择/UV 状态长文案；修正“调色板/载入/调色器”提示；删除 `MoveSelected`、底部设置按钮；保持 `载入` 入口移除（`LoadMaskCopy` 保留）；清理测试用 `_settingsButtonRect` 调试字段。
+- **修复**：OnGUI MouseDown 中直接开调色器窗口会破坏 GUI 状态（窗口异常隐藏/重建）→ delayCall；窗口生成后设置 500×640 位置/尺寸。
+
+### B. 验证
+- `V0127ColorLayers` 16 项 + `V0127Selection` 8 项 PASS（细节见 VALIDATION_REPORT §0）；自检 23+6 PASS；`compile_check`/控制台 0 error。
+- 真实界面：设置实点 + 实拍；调色器 UI 实拍（直接 `Open` 路径；此前真实点击亦曾打开）；图层面板无箭头实拍；远程会话中 Unity 浮动窗口多次重建导致真实 OS 拖拽/键盘输入未稳定自动化（如实记录；用同一处理函数/应用方法验证）。
 
 ## v0.12.6 轮次（UV 选区补洞 + 覆盖层旧线修复）
 

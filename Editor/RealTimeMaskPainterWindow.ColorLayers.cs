@@ -87,6 +87,8 @@ namespace Yuwanovo.MaskPainter
         private Rect _colorHueRect;
         private Rect _fgSwatchRect;
         private Rect _bgSwatchRect;
+        private Rect _headerHexRect;
+        private int _pendingColorPickerSwatch = -1;
         private GUIStyle _rightMiniStyle;
 
         // ------------------------------------------------------------
@@ -136,6 +138,39 @@ namespace Yuwanovo.MaskPainter
             _activeSwatch = 0;
             SyncPickerFromActiveColor();
             Repaint();
+        }
+
+        // v0.12.7：PS 式颜色调色器入口（点击前景/背景色块打开；支持 HSL / RGB / 色号与添加色号）。
+        internal Color32 GetColorForPicker(int swatch)
+        {
+            return swatch == 1 ? _bgColor : _fgColor;
+        }
+
+        internal void SetColorFromPicker(int swatch, Color32 color)
+        {
+            if (swatch == 1) _bgColor = color; else _fgColor = color;
+            if (_activeSwatch == swatch) SyncPickerFromActiveColor();
+            _hsvFieldTexReady = false;
+            Repaint();
+        }
+
+        private void OpenColorPickerForSwatch(int swatch)
+        {
+            _activeSwatch = swatch == 1 ? 1 : 0;
+            SyncPickerFromActiveColor();
+            // 在 OnGUI 的 MouseDown 中直接 ShowUtility 会破坏 Unity GUI 状态（窗口被关闭/重建）；
+            // 延迟到 OnGUI 结束后再打开调色器。
+            _pendingColorPickerSwatch = _activeSwatch;
+            EditorApplication.delayCall -= FlushPendingColorPicker;
+            EditorApplication.delayCall += FlushPendingColorPicker;
+        }
+
+        private void FlushPendingColorPicker()
+        {
+            int swatch = _pendingColorPickerSwatch;
+            _pendingColorPickerSwatch = -1;
+            if (swatch < 0 || this == null) return;
+            MaskPainterColorPickerWindow.Open(this, swatch);
         }
 
         private static string ColorHex(Color32 c)
@@ -246,17 +281,19 @@ namespace Yuwanovo.MaskPainter
             {
                 if (_fgSwatchRect.Contains(e.mousePosition))
                 {
-                    _activeSwatch = 0;
-                    SyncPickerFromActiveColor();
-                    Repaint();
+                    OpenColorPickerForSwatch(0);
                     e.Use();
                     return;
                 }
                 if (_bgSwatchRect.Contains(e.mousePosition))
                 {
-                    _activeSwatch = 1;
-                    SyncPickerFromActiveColor();
-                    Repaint();
+                    OpenColorPickerForSwatch(1);
+                    e.Use();
+                    return;
+                }
+                if (_headerHexRect.Contains(e.mousePosition))
+                {
+                    OpenColorPickerForSwatch(_activeSwatch);
                     e.Use();
                     return;
                 }
@@ -339,7 +376,8 @@ namespace Yuwanovo.MaskPainter
                 _rightMiniStyle.alignment = TextAnchor.MiddleRight;
             }
             GUI.Label(new Rect(rect.x, rect.y, 80f, 18f), "颜色", EditorStyles.boldLabel);
-            GUI.Label(new Rect(rect.xMax - 130f, rect.y, 130f, 18f), "#" + ColorHex(ActiveSwatchColor()).Substring(1), _rightMiniStyle);
+            _headerHexRect = new Rect(rect.xMax - 130f, rect.y, 130f, 18f);
+            GUI.Label(_headerHexRect, new GUIContent("#" + ColorHex(ActiveSwatchColor()).Substring(1), "当前调色目标色值；点击打开调色器（HSL / RGB / 色号）"), _rightMiniStyle);
 
             float y = rect.y + 20f;
             const float sw = 36f;
@@ -352,14 +390,14 @@ namespace Yuwanovo.MaskPainter
             float bw = Mathf.Floor((rect.xMax - bx - 4f) * 0.5f);
             Color prevBg = GUI.backgroundColor;
             GUI.backgroundColor = _activeSwatch == 0 ? new Color(0.25f, 0.55f, 0.95f, 1f) : Color.white;
-            if (GUI.Button(new Rect(bx, y, bw, 20f), new GUIContent("前景", "选中前景色作为调色目标；画笔始终使用前景色")))
+            if (GUI.Button(new Rect(bx, y, bw, 20f), new GUIContent("前景", "选择前景色为当前调色目标（HSV 区/交换等作用对象）；点击左侧色块打开调色器；画笔始终使用前景色")))
             {
                 _activeSwatch = 0;
                 SyncPickerFromActiveColor();
                 Repaint();
             }
             GUI.backgroundColor = _activeSwatch == 1 ? new Color(0.25f, 0.55f, 0.95f, 1f) : Color.white;
-            if (GUI.Button(new Rect(bx + bw + 4f, y, bw, 20f), new GUIContent("背景", "选中背景色作为调色目标；Shift+左键与 Ctrl+Delete 使用背景色")))
+            if (GUI.Button(new Rect(bx + bw + 4f, y, bw, 20f), new GUIContent("背景", "选择背景色为当前调色目标；点击左侧色块打开调色器；Shift+左键与 Ctrl+Delete 使用背景色")))
             {
                 _activeSwatch = 1;
                 SyncPickerFromActiveColor();
@@ -369,7 +407,7 @@ namespace Yuwanovo.MaskPainter
             if (GUI.Button(new Rect(bx, y + 23f, bw, 20f), new GUIContent("交换", "交换前景/背景 (X)"))) SwapColors();
             if (GUI.Button(new Rect(bx + bw + 4f, y + 23f, bw, 20f), new GUIContent("默认", "恢复 PS 默认：前景黑 / 背景白 (D)"))) ResetColors();
             GUI.backgroundColor = prevBg;
-            GUI.Label(new Rect(bx, y + 44f, rect.xMax - bx, 15f), "前 " + ColorHex(_fgColor) + "  背 " + ColorHex(_bgColor), EditorStyles.miniLabel);
+            GUI.Label(new Rect(bx, y + 44f, rect.xMax - bx, 15f), new GUIContent("前 " + ColorHex(_fgColor) + "  背 " + ColorHex(_bgColor), "点击前景/背景色块打开调色器（HSL / RGB / 色号 / 添加色号）"), EditorStyles.miniLabel);
 
             y += 62f;
             float hueW = 16f;
@@ -805,50 +843,6 @@ namespace Yuwanovo.MaskPainter
             for (int i = 0; i < selected.Count; i++) group.children.Add(selected[i]);
             parent.Insert(Mathf.Clamp(index, 0, parent.Count), group);
             SelectOnly(group);
-            MarkEdited();
-        }
-
-        private void MoveSelected(int delta)
-        {
-            if (delta == 0) return;
-            List<MaskLayerNode> selected = GetTopLevelSelectionInDisplayOrder();
-            if (selected.Count == 0) return;
-            bool canMove = false;
-            for (int i = 0; i < selected.Count; i++)
-            {
-                MaskLayerNode node = selected[i];
-                if (!FindParentAndIndex(node, out List<MaskLayerNode> parent, out int index)) continue;
-                if (delta < 0 && index > 0 && !_selectedNodes.Contains(parent[index - 1])) { canMove = true; break; }
-                if (delta > 0 && index < parent.Count - 1 && !_selectedNodes.Contains(parent[index + 1])) { canMove = true; break; }
-            }
-            if (!canMove) return;
-            PushLayerStructureUndo(delta < 0 ? "上移图层/分组" : "下移图层/分组");
-            if (delta < 0)
-            {
-                for (int i = 0; i < selected.Count; i++)
-                {
-                    MaskLayerNode node = selected[i];
-                    if (!FindParentAndIndex(node, out List<MaskLayerNode> parent, out int index)) continue;
-                    if (index <= 0) continue;
-                    MaskLayerNode prev = parent[index - 1];
-                    if (_selectedNodes.Contains(prev)) continue;
-                    parent[index] = prev;
-                    parent[index - 1] = node;
-                }
-            }
-            else
-            {
-                for (int i = selected.Count - 1; i >= 0; i--)
-                {
-                    MaskLayerNode node = selected[i];
-                    if (!FindParentAndIndex(node, out List<MaskLayerNode> parent, out int index)) continue;
-                    if (index >= parent.Count - 1) continue;
-                    MaskLayerNode next = parent[index + 1];
-                    if (_selectedNodes.Contains(next)) continue;
-                    parent[index] = next;
-                    parent[index + 1] = node;
-                }
-            }
             MarkEdited();
         }
 

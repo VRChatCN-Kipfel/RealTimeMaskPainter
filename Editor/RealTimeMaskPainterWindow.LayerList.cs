@@ -260,10 +260,6 @@ namespace Yuwanovo.MaskPainter
             }
             using (new EditorGUI.DisabledScope(_selectedNodes.Count == 0 || !HasValidMaskData()))
             {
-                if (GUI.Button(new Rect(bx, y, 24f, 22f), new GUIContent("↑", "上移所选（在各自父级内）"))) MoveSelected(-1);
-                bx += 26f;
-                if (GUI.Button(new Rect(bx, y, 24f, 22f), new GUIContent("↓", "下移所选（在各自父级内）"))) MoveSelected(1);
-                bx += 26f;
                 if (GUI.Button(new Rect(bx, y, 36f, 22f), new GUIContent("删除", "删除所选图层/分组（可 Alt+Z 撤销）"))) DeleteSelected();
                 bx += 38f;
             }

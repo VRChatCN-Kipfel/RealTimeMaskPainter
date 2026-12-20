@@ -7,7 +7,7 @@ using UnityEngine.SceneManagement;
 namespace Yuwanovo.MaskPainter
 {
     /// <summary>
-    /// 实时蒙版绘制 v0.12.6（UV 区域快速选择+边缘拓补/靶标光标+UV 岛内部空隙补实/选区覆盖层无旧线、界面精简、所选贴图/图片=默认底图层可编辑、快速滑动画笔连续插值+增量预览、PS 式图层/画布外像素、PSD 互通、多图层变换实时预览、图片作选中层底图、钢笔锚点拉手柄/拖段调曲线、撤销预算、自动保存、GPU 合成、HUD）
+    /// 实时蒙版绘制 v0.12.7（PS 式前景/背景调色器（HSL/RGB/色号/色板）+ 设置移至顶部工具栏 + 图层拖动排序（移除上下移按钮）+ 面板文案精简；UV 区域快速选择+边缘拓补/靶标光标/内部空隙补实/覆盖层无旧线；所选贴图/图片=默认底图层可编辑、快速滑动画笔、PS 式图层、PSD 互通、变换实时预览、钢笔、撤销预算、自动保存、GPU 合成、HUD）
     /// 布局：左侧窄栏（扫描当前场景贴图 + 画笔 + 保存），右侧大画布（原图上实时画黑白蒙版）。
     /// - 贴图从"当前场景里被材质引用的 Texture2D"扫描列表里选
     /// - 黑白蒙版：RGB=黑白值，Alpha=绘制覆盖度（仅预览用，保存时输出不透明 PNG）
@@ -1074,7 +1074,7 @@ namespace Yuwanovo.MaskPainter
             DrawSectionHeader("选区");
             DrawSelectionActionsRow();
             if (_hasSelection)
-                EditorGUILayout.LabelField("当前选区：" + _selectionCount + " 像素 · 画笔/填充/反相/清空/载入/渐变只作用于选区内", EditorStyles.wordWrappedMiniLabel);
+            EditorGUILayout.LabelField("当前选区：" + _selectionCount + " 像素 · 画笔/填充/反相/清空/渐变只作用于选区内", EditorStyles.wordWrappedMiniLabel);
             else
                 EditorGUILayout.LabelField("无选区：绘画作用于整层；Shift/Alt 加选/减选，Ctrl+A 全选。", EditorStyles.wordWrappedMiniLabel);
 
@@ -1120,7 +1120,7 @@ namespace Yuwanovo.MaskPainter
                 UpdateMaskPreview();
                 Repaint();
             }
-            EditorGUILayout.LabelField("UV 线框来自场景网格 UV0 · " + (_uvWireframe != null ? "已加载（快速选择→UV 区域 可点击选发撮）" : "未生成"), EditorStyles.miniLabel);
+            EditorGUILayout.LabelField("UV 线框：场景网格 UV0 · " + (_uvWireframe != null ? "已加载（UV 区域可点选发撮）" : "未生成"), EditorStyles.miniLabel);
             _showShortcutHelp = EditorGUILayout.Foldout(_showShortcutHelp, "快捷键与操作提示", true);
             if (_showShortcutHelp)
             {
@@ -1206,7 +1206,12 @@ namespace Yuwanovo.MaskPainter
                 }
                 if (_hasSelection) GUILayout.Label("选区 " + _selectionCount + " 像素", EditorStyles.miniLabel);
                 GUILayout.FlexibleSpace();
-                GUILayout.Space(12f);
+                // v0.12.7：设置入口从底部保存栏移到顶部工具栏右端（不占编辑区，工具条内自适应）。
+                if (GUILayout.Button(new GUIContent("设置", "保存格式、自动保存、场景保存锁定、撤销/内存、GPU、HUD 等"), GUILayout.Width(44f), GUILayout.Height(22f)))
+                {
+                    OpenSettingsDialog();
+                }
+                GUILayout.Space(8f);
             }
         }
 
