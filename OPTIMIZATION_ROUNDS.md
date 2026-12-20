@@ -1,8 +1,29 @@
-# 优化与迭代记录 — v0.12.4
+# 优化与迭代记录 — v0.12.5
 
-> v0.12.3 / v0.12.2 / v0.12.1 / v0.12.0 的完整实施轮次见下方保留章节；v0.11.2 及更早的轮次记录见内部归档 `archive/OPTIMIZATION_ROUNDS_v0.11.2.md`（不随公开包分发）。本文件顶部新增 v0.12.4 轮次，下方保留 v0.12.3 / v0.12.2 / v0.12.1 / v0.12.0 记录。
+> v0.12.4 / v0.12.3 / v0.12.2 / v0.12.1 / v0.12.0 的完整实施轮次见下方保留章节；v0.11.2 及更早的轮次记录见内部归档 `archive/OPTIMIZATION_ROUNDS_v0.11.2.md`（不随公开包分发）。本文件顶部新增 v0.12.5 轮次，下方保留 v0.12.4 / v0.12.3 / v0.12.2 / v0.12.1 / v0.12.0 记录。
 >
 > 公开版说明：`archive/` 与含用户/第三方素材的截图、真实样例、PS 夹具仅保留在作者内部工作区，不随公开包分发；文中真实样例名仅用于说明验证覆盖（版权归原作者）。开源合规审核见 [LICENSE_AUDIT.md](LICENSE_AUDIT.md)。
+
+## v0.12.5 轮次（靶标光标 / 界面精简 / 边缘拓补）
+
+### A. 需求与取舍
+- ① 快速选择圆圈不适合“点击 UV 区域” → 改靶标光标（四角括号+中空十字准星+中心点+`UV` 标签；黑底描边/亮青内线；固定屏幕尺寸；颜色模式保留圆圈）。UV 模式工具选项隐藏颜色笔刷/容差控件。
+- ② 图片/PSD 说明过长 → 缩为两行；保留拖入/空文档/已有文档/哈希去重关键提示。
+- ③ 移除“载入已有蒙版/图片”分区（对象框+载入按钮+`_loadMaskSource`）→ 保留底层 `LoadMaskCopy`；拖入图片路径 `HandleFileDragAndDrop`/`ProcessDroppedFiles`/`ImportImageFromFile` 不动。
+- ④ 实时预览二选一：评估方案二（默认开启+开关收进设置）需改设置窗、默认开启会覆盖场景材质、per-document 状态需迁移；**选方案一**：保留开关/模式/刷新，但压成 3 行（开关+刷新 / 内容 / 紧凑状态），说明收进 tooltip；切换标脏并随 `.mpmask` 持久化（`realtimeEnabled`/`realtimeMode`）。
+- ⑤ 边缘拓补：快速选择选项“新建/加选/减选”下方加滑杆 0–32（默认 0）+归零；仅对快速选择生效；扩展现有选区而不改其它工具选择语义。
+
+### B. 实施
+- `MaskSelection.ExpandSelection`：3-4 chamfer 距离变换（两遍 O(N)）+ 外缘 AA 覆盖度；原选区覆盖保留；r0 返回副本；1 字节/像素；上限 32px。
+- `SelectionTools`：`_quickExpandPx` + `ApplyQuickSelectionResult`（先对未拓补基合并加选/减选得到 `_quickExpandRawFinal`，再统一 Expand；`_quickBaseUnExpanded`/`_quickExpandApplied` 跟踪）；`RecomputeQuickExpandedSelection` 走 `ApplySelectionResult`（重写选区、count、蚂蚁线 overlay、Repaint）；`SetQuickExpandPx` 仅当选区仍为最近快速选择结果时实时重算；`CurrentSelectionAsRawBase` 衔接加选/减选；`ClearQuickExpandContext` 在取消选区/重置；`DeselectSelection`/`ResetSelectionAndPen` 清理；颜色快速选择同样走拓补；UV/颜色模式提示与选项条件显示；`DrawUvQuickCursor`（EditorGUI.DrawRect 双描边线条+`UV` 标签）+ `IsUvQuickPointerMode`。
+- `RealTimeMaskPainterWindow.cs`：`DrawCanvas` 在 UV 模式绘制靶标光标、否则原圆圈；`DrawLeftPanel` 图片/PSD 说明缩短、删除载入分区；移除 `_loadMaskSource` 字段（ColorLayers/main/clear 引用同步）。
+- `RealtimePreview.cs`：`DrawRealtimePreviewOptions` 精简为 3 行；`SetRealtimePreviewEnabled/Mode` 置 `_dirty=true`（持久化）。
+- `_quickExpandPx` 上下文失效：选区引用不等于 `_quickExpandApplied` 时不改当前选区，只作用下次；`归零` 精确恢复未拓补选区。
+
+### C. 验证与结果
+- `V0125Probe` **8 项 PASS**：Expand r0/r1/r2/保留；UV 拓补 0→1→3→0 选区==Expand/覆盖层 hash 变/统计同步；+2px 填充仅选区内（1,119 新像素）→Undo 逐字节恢复；加选/减选统一外扩（union→+2；Alt 减 A 后 +2/+4/归零）；颜色模式拓补；上下文失效；实时预览 mode/开关持久化；移除载入 UI + `ProcessDroppedFiles` 32×24 PNG 成默认底图层（`LoadMaskCopy` 保留）。
+- 真实鼠标/界面：靶标光标、点击高发撮（97,125）→+2px 100,766（+3,641）蚂蚁线外扩、顶部/左栏统计同步；左栏精简/实时预览 3 行；1818×1000 布局；截图 5 张（内部）。
+- 生产自检 23+6 PASS；`compile_check` 0 error；控制台 0 error；用户数据恢复。
 
 ## v0.12.4 轮次（快速选择：UV 区域/发撮一键选蒙版）
 

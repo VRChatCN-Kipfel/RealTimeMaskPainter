@@ -36,6 +36,15 @@ namespace Yuwanovo.MaskPainter
         private UvIslandSet _uvIslandSet;
         private const int MaxUvSelectTriangles = 300000;
         private const float UvSelectSnapPx = 3f;
+        // v0.12.5：边缘拓补（快速选择选区向外扩展 px；0=默认不扩展；调整时实时重算当前快速选择选区）
+        private int _quickExpandPx;
+        private bool _quickExpandHasContext;
+        private byte[] _quickExpandRawFinal; // 未拓补的最终选区（已含加选/减选合成；边缘拓补在其上统一外扩）
+        private byte[] _quickBaseUnExpanded; // 本次快速选择开始前的选区（未拓补基；用于加选/减选）
+        private byte[] _quickExpandApplied;
+        private string _quickExpandLabel;
+        private string _quickExpandDetail;
+        private const int MaxQuickExpandPx = 32;
 
         private sealed class UvIsland
         {
@@ -242,6 +251,7 @@ namespace Yuwanovo.MaskPainter
                     _quickSeeds = null;
                     _quickModeEffective = ResolveSelectionMode(e.shift, e.alt, _quickMode);
                     _quickBaseSelection = _hasSelection && _selection != null ? (byte[])_selection.Clone() : null;
+                    _quickBaseUnExpanded = CurrentSelectionAsRawBase();
                     SelectUvIslandAt(uvSet, uv);
                     return;
                 }
@@ -263,6 +273,7 @@ namespace Yuwanovo.MaskPainter
             _quickHadSelectionBefore = _hasSelection && _selection != null;
             _quickSelectionBefore = _quickHadSelectionBefore ? (byte[])_selection.Clone() : null;
             _quickBaseSelection = _quickHadSelectionBefore ? (byte[])_selection.Clone() : null;
+            _quickBaseUnExpanded = CurrentSelectionAsRawBase();
             _quickStrokeActive = true;
             _quickHasLastUv = false;
             _quickLastComputeTime = -10.0;
@@ -297,6 +308,7 @@ namespace Yuwanovo.MaskPainter
             _quickHasLastUv = false;
             ComputeQuickSelection();
             _quickBaseSelection = null;
+            _quickBaseUnExpanded = null;
             _quickSelectionBefore = null;
             _quickHadSelectionBefore = false;
             _quickSeeds = null;
@@ -309,7 +321,185 @@ namespace Yuwanovo.MaskPainter
             _quickLastComputeTime = EditorApplication.timeSinceStartup;
             int count;
             byte[] result = MaskSelection.QuickSelect(refPx, _maskW, _maskH, _quickSeeds, _quickTolerance, _quickAutoEnhance, out count);
-            ApplySelectionResult(_quickBaseSelection, result, count, _quickModeEffective, "快速选择");
+            ApplyQuickSelectionResult(result, count, _quickBaseUnExpanded, _quickModeEffective, "快速选择", null, false);
+        }
+
+        // ------------------------------------------------------------
+        // v0.12.5：快速选择 + 边缘拓补（实时重算当前快速选择选区）
+        // ------------------------------------------------------------
+
+        private void ClearQuickExpandContext()
+        {
+            _quickExpandHasContext = false;
+            _quickExpandRawFinal = null;
+            _quickBaseUnExpanded = null;
+            _quickExpandApplied = null;
+            _quickExpandLabel = null;
+            _quickExpandDetail = null;
+        }
+
+        private byte[] CurrentSelectionAsRawBase()
+        {
+            if (_quickExpandHasContext && _selection != null && _hasSelection && ReferenceEquals(_selection, _quickExpandApplied) && _quickExpandRawFinal != null)
+                return (byte[])_quickExpandRawFinal.Clone();
+            return (_selection != null && _hasSelection) ? (byte[])_selection.Clone() : null;
+        }
+
+        private static byte[] HardSubtractSelection(byte[] baseSelection, byte[] subtract)
+        {
+            byte[] result = (byte[])baseSelection.Clone();
+            if (subtract == null || subtract.Length != result.Length) return result;
+            for (int i = 0; i < result.Length; i++) if (subtract[i] != 0) result[i] = 0;
+            return result;
+        }
+
+        /// <summary>提交一次快速选择（UV/颜色）结果：先按模式对未拓补基合并出最终未拓补选区，再统一应用边缘拓补；保留上下文供滑杆实时重算。</summary>
+        private void ApplyQuickSelectionResult(byte[] rawResult, int rawCount, byte[] baseUnExpanded, int mode, string label, string detail, bool hardSubtract)
+        {
+            if (rawResult == null) { ApplySelectionResult(baseUnExpanded, rawResult, rawCount, mode, label, detail, hardSubtract); return; }
+            byte[] rawFinal;
+            string action = label;
+            if (mode == SelectionModeAdd)
+            {
+                rawFinal = baseUnExpanded != null && baseUnExpanded.Length == rawResult.Length
+                    ? MaskSelection.CombineUnion((byte[])baseUnExpanded.Clone(), rawResult)
+                    : (byte[])rawResult.Clone();
+                if (baseUnExpanded != null && baseUnExpanded.Length == rawResult.Length) action = label + "加选";
+            }
+            else if (mode == SelectionModeSubtract)
+            {
+                if (baseUnExpanded == null || baseUnExpanded.Length != rawResult.Length)
+                {
+                    ApplySelectionResult(null, rawResult, rawCount, mode, label, detail, hardSubtract);
+                    return;
+                }
+                rawFinal = hardSubtract ? HardSubtractSelection(baseUnExpanded, rawResult) : MaskSelection.CombineSubtract((byte[])baseUnExpanded.Clone(), rawResult);
+                action = label + "减选";
+            }
+            else
+            {
+                rawFinal = (byte[])rawResult.Clone();
+            }
+            _quickExpandRawFinal = rawFinal;
+            _quickExpandLabel = action;
+            _quickExpandDetail = detail;
+            _quickExpandHasContext = true;
+            RecomputeQuickExpandedSelection();
+        }
+
+        private void RecomputeQuickExpandedSelection()
+        {
+            if (!_quickExpandHasContext || _quickExpandRawFinal == null || _maskW <= 0 || _maskH <= 0) return;
+            byte[] expanded;
+            if (_quickExpandPx > 0) expanded = MaskSelection.ExpandSelection(_quickExpandRawFinal, _maskW, _maskH, _quickExpandPx);
+            else expanded = (byte[])_quickExpandRawFinal.Clone();
+            int count = MaskSelection.CountSelected(expanded);
+            string detail = _quickExpandDetail;
+            if (_quickExpandPx > 0)
+            {
+                string ex = "边缘拓补 +" + _quickExpandPx + "px";
+                detail = string.IsNullOrEmpty(detail) ? ex : detail + "，" + ex;
+            }
+            ApplySelectionResult(null, expanded, count, SelectionModeNew, _quickExpandLabel, detail, false);
+            _quickExpandApplied = _selection;
+        }
+
+        /// <summary>设置边缘拓补像素（0–32）；若当前选区仍是最近一次快速选择结果则实时重算（蚂蚁线/像素统计/后续填充绘制同步）。</summary>
+        private void SetQuickExpandPx(int px, bool applyToCurrent)
+        {
+            px = Mathf.Clamp(px, 0, MaxQuickExpandPx);
+            if (_quickExpandPx == px) return;
+            _quickExpandPx = px;
+            if (applyToCurrent && _quickExpandHasContext && _quickExpandRawFinal != null)
+            {
+                if (_selection != null && _hasSelection && ReferenceEquals(_selection, _quickExpandApplied))
+                {
+                    RecomputeQuickExpandedSelection();
+                }
+                else
+                {
+                    // 选区已被其它工具/操作替换：不擅自改动当前选区，只让新值作用于下一次快速选择。
+                    ClearQuickExpandContext();
+                }
+            }
+            Repaint();
+        }
+
+        private bool IsUvQuickPointerMode()
+        {
+            if (_quickUvMode == 2) return false;
+            if (_quickUvMode == 1) return true;
+            return HasUvMeshRefs();
+        }
+
+        private GUIStyle _uvQuickCursorStyle;
+
+        // ------------------------------------------------------------
+        // 快速选择（UV 区域）光标样式：点击靶标（四角括号 + 十字准星 + "UV" 标签），
+        // 不再使用画笔大小圆圈；黑底描边+亮青内线，亮/暗贴图上都清晰可见；固定屏幕尺寸，不随笔刷/缩放变化。
+        // ------------------------------------------------------------
+
+        private static void DrawCursorLineH(float x, float y, float len, float thickness, Color c)
+        {
+            EditorGUI.DrawRect(new Rect(x, y - thickness * 0.5f, len, thickness), c);
+        }
+
+        private static void DrawCursorLineV(float x, float y, float len, float thickness, Color c)
+        {
+            EditorGUI.DrawRect(new Rect(x - thickness * 0.5f, y, thickness, len), c);
+        }
+
+        private void DrawUvQuickCursor(Rect localBounds, Vector2 m)
+        {
+            if (_uvQuickCursorStyle == null)
+            {
+                _uvQuickCursorStyle = new GUIStyle(EditorStyles.miniBoldLabel)
+                {
+                    alignment = TextAnchor.MiddleCenter,
+                    fontSize = 10,
+                    clipping = TextClipping.Clip,
+                    padding = new RectOffset(0, 0, 0, 0)
+                };
+                _uvQuickCursorStyle.normal.textColor = new Color(0.78f, 0.98f, 1f, 1f);
+            }
+            Color shadow = new Color(0f, 0f, 0f, 0.9f);
+            Color bright = new Color(0.35f, 0.9f, 1f, 1f);
+            float x = m.x, y = m.y;
+            // 十字准星（中空，避开正中心小点）
+            float arm = 17f, gap = 5f;
+            DrawCursorLineH(x - arm, y, arm - gap, 3f, shadow);
+            DrawCursorLineH(x + gap, y, arm - gap, 3f, shadow);
+            DrawCursorLineV(x, y - arm, arm - gap, 3f, shadow);
+            DrawCursorLineV(x, y + gap, arm - gap, 3f, shadow);
+            DrawCursorLineH(x - arm, y, arm - gap, 1f, bright);
+            DrawCursorLineH(x + gap, y, arm - gap, 1f, bright);
+            DrawCursorLineV(x, y - arm, arm - gap, 1f, bright);
+            DrawCursorLineV(x, y + gap, arm - gap, 1f, bright);
+            // 四角括号（点击靶标；固定 30×30 屏幕像素）
+            float half = 14f, br = 5f;
+            for (int sx = -1; sx <= 1; sx += 2)
+            {
+                for (int sy = -1; sy <= 1; sy += 2)
+                {
+                    float cx = x + sx * half;
+                    float cy = y + sy * half;
+                    DrawCursorLineH(sx < 0 ? cx : cx - br, cy, br, 3f, shadow);
+                    DrawCursorLineV(cx, sy < 0 ? cy : cy - br, br, 3f, shadow);
+                    DrawCursorLineH(sx < 0 ? cx : cx - br, cy, br, 1.2f, bright);
+                    DrawCursorLineV(cx, sy < 0 ? cy : cy - br, br, 1.2f, bright);
+                }
+            }
+            // 中心点
+            EditorGUI.DrawRect(new Rect(x - 2.5f, y - 2.5f, 5f, 5f), shadow);
+            EditorGUI.DrawRect(new Rect(x - 1f, y - 1f, 2f, 2f), bright);
+            // "UV" 标签（深色底 + 青色描边；限制在画布内）
+            const float bw = 30f, bh = 17f;
+            float bx = Mathf.Clamp(x + 18f, 0f, Mathf.Max(0f, localBounds.width - bw));
+            float by = Mathf.Clamp(y - 28f, 0f, Mathf.Max(0f, localBounds.height - bh));
+            EditorGUI.DrawRect(new Rect(bx - 1.5f, by - 1.5f, bw + 3f, bh + 3f), shadow);
+            EditorGUI.DrawRect(new Rect(bx - 1f, by - 1f, bw + 2f, bh + 2f), bright);
+            EditorGUI.DrawRect(new Rect(bx, by, bw, bh), new Color(0.03f, 0.07f, 0.1f, 0.94f));
+            GUI.Label(new Rect(bx, by, bw, bh), "UV", _uvQuickCursorStyle);
         }
 
         private bool CancelQuickSelectionEdit()
@@ -319,6 +509,8 @@ namespace Yuwanovo.MaskPainter
             _quickHasLastUv = false;
             _quickSeeds = null;
             _quickBaseSelection = null;
+            _quickBaseUnExpanded = null;
+            ClearQuickExpandContext();
             if (_quickHadSelectionBefore && _quickSelectionBefore != null && _quickSelectionBefore.Length == _maskW * _maskH)
             {
                 _selection = (byte[])_quickSelectionBefore.Clone();
@@ -542,7 +734,7 @@ namespace Yuwanovo.MaskPainter
             if (snapped) detail += "，吸附最近边缘 " + snapDist.ToString("0.0") + "px";
             if (hitIslands > 1) detail += "，重叠 " + hitIslands + " 个取面积最小";
             if (set.truncated) detail += "，UV 三角形过多已截断";
-            ApplySelectionResult(_quickBaseSelection, result, count, _quickModeEffective, "UV 区域选择", detail, true);
+            ApplyQuickSelectionResult(result, count, _quickBaseUnExpanded, _quickModeEffective, "UV 区域选择", detail, true);
         }
 
         // ------------------------------------------------------------
@@ -899,6 +1091,14 @@ namespace Yuwanovo.MaskPainter
         {
             EditorGUILayout.LabelField("快速选择", EditorStyles.boldLabel);
             _quickMode = GUILayout.Toolbar(_quickMode, new[] { "新建", "加选", "减选" });
+            // v0.12.5：边缘拓补（左侧列表下方；默认 0；滑杆实时重算最近一次快速选择选区）
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                int newExpand = EditorGUILayout.IntSlider(new GUIContent("边缘拓补", "边缘拓补（像素）：把快速选择选区边缘向外扩展 N 像素（抗锯齿外扩），解决贴边过紧/漏边；0=不扩展（默认）。调整时实时更新选区/蚂蚁线/像素统计；后续填充/绘制/蒙版使用拓补后的选区。"), _quickExpandPx, 0, MaxQuickExpandPx);
+                bool reset = GUILayout.Button(new GUIContent("归零", "恢复边缘拓补为 0（默认，不扩展）"), GUILayout.Width(40f));
+                if (reset) newExpand = 0;
+                if (newExpand != _quickExpandPx) SetQuickExpandPx(newExpand, true);
+            }
             _quickUvMode = GUILayout.Toolbar(_quickUvMode, new[] { "自动", "UV 区域", "颜色" });
             bool uvRefs = HasUvMeshRefs();
             if (uvRefs)
@@ -912,21 +1112,31 @@ namespace Yuwanovo.MaskPainter
             bool useUv = _quickUvMode == 1 || (_quickUvMode == 0 && uvRefs);
             if (useUv)
             {
-                EditorGUILayout.LabelField("UV 区域：单击画布/贴图中的某一撮→立即选中该位置所在 UV 岛（按网格 UV 边缘，2×2 抗锯齿、区分相邻发撮）；Shift 加选 / Alt 减选；点击空白不选（3px 内吸附最近 UV 边缘）；拖动不累计。", EditorStyles.wordWrappedMiniLabel);
+                EditorGUILayout.LabelField("UV 区域：单击发撮→选中所在 UV 岛（按 UV 边缘，2×2 抗锯齿）；Shift 加选 / Alt 减选；空白不选（3px 吸附）；拖动不累计。", EditorStyles.wordWrappedMiniLabel);
             }
             else if (_quickUvMode == 1)
             {
-                EditorGUILayout.LabelField("UV 区域：当前贴图无 UV 网格，点击不会选中（先扫描场景/网格 UV，或切到“颜色”）。", EditorStyles.wordWrappedMiniLabel);
+                EditorGUILayout.LabelField("UV 区域：当前贴图无 UV 网格（先扫描场景/网格 UV，或切到“颜色”）。", EditorStyles.wordWrappedMiniLabel);
             }
             else
             {
-                EditorGUILayout.LabelField("颜色：按住左键涂抹，自动连续选中相近颜色区域；拖得越多覆盖越广。Shift 加选 / Alt 减选（覆盖上方模式）；[ ] 调笔刷；Esc 取消当前笔画。", EditorStyles.wordWrappedMiniLabel);
+                EditorGUILayout.LabelField("颜色：按住左键涂抹，连续选中相近颜色区域；Shift 加选 / Alt 减选；[ ] 调笔刷；Esc 取消当前笔画。", EditorStyles.wordWrappedMiniLabel);
             }
-            float maxR = Mathf.Clamp(Mathf.Min(_maskW, _maskH) * 0.5f, 8f, 512f);
-            _quickRadiusPx = EditorGUILayout.Slider("笔刷大小(px)", _quickRadiusPx, 4f, maxR);
-            _quickTolerance = Mathf.RoundToInt(EditorGUILayout.Slider("颜色容差", _quickTolerance, 0, 128));
-            _quickAutoEnhance = EditorGUILayout.Toggle(new GUIContent("边缘增强", "在选区外缘加 1px 过渡覆盖度，减少锯齿（类似 PS Auto-Enhance）"), _quickAutoEnhance);
-            if (useUv) EditorGUILayout.LabelField("笔刷大小/颜色容差/边缘增强仅“颜色”模式生效；UV 区域模式使用页面顶部“UV 网格”开关控制是否显示网格线，不影响识别。", EditorStyles.wordWrappedMiniLabel);
+            if (!useUv)
+            {
+                float maxR = Mathf.Clamp(Mathf.Min(_maskW, _maskH) * 0.5f, 8f, 512f);
+                _quickRadiusPx = EditorGUILayout.Slider("笔刷大小(px)", _quickRadiusPx, 4f, maxR);
+                _quickTolerance = Mathf.RoundToInt(EditorGUILayout.Slider("颜色容差", _quickTolerance, 0, 128));
+                _quickAutoEnhance = EditorGUILayout.Toggle(new GUIContent("边缘增强", "在选区外缘加 1px 过渡覆盖度，减少锯齿（类似 PS Auto-Enhance）"), _quickAutoEnhance);
+            }
+            else
+            {
+                EditorGUILayout.LabelField("UV 区域模式：单击即选；笔刷大小/颜色容差仅“颜色”模式使用。顶部“UV网格”只控制网格线显示。", EditorStyles.wordWrappedMiniLabel);
+            }
+            if (_quickExpandHasContext && _selection != null && _hasSelection && ReferenceEquals(_selection, _quickExpandApplied))
+            {
+                EditorGUILayout.LabelField("当前选区来自最近一次快速选择" + (_quickExpandPx > 0 ? "（已外扩 +" + _quickExpandPx + "px）" : "（未拓补）") + "；调整“边缘拓补”会实时更新选区/蚂蚁线/像素统计。", EditorStyles.wordWrappedMiniLabel);
+            }
         }
 
         private void DrawLassoToolOptions()

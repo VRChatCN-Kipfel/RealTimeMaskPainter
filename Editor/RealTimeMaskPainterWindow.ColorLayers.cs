@@ -572,7 +572,6 @@ namespace Yuwanovo.MaskPainter
             _zoom = 1f;
             _pan = Vector2.zero;
             _hoverInCanvas = false;
-            _loadMaskSource = null;
             UpdateMaskPreview();
             Repaint();
             return true;

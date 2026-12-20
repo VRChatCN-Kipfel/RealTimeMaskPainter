@@ -582,6 +582,7 @@ namespace Yuwanovo.MaskPainter
         {
             if (_realtimePreviewEnabled == enabled) return;
             _realtimePreviewEnabled = enabled;
+            if (HasValidMaskData()) _dirty = true; // v0.12.5：预览开关随工程/恢复点保存（realtimeEnabled）
             if (enabled)
             {
                 ApplyRealtimePreviewIfNeeded();
@@ -607,6 +608,7 @@ namespace Yuwanovo.MaskPainter
             mode = Mathf.Clamp(mode, 0, RealtimePreviewModeNames.Length - 1);
             if (_realtimePreviewMode == mode) return;
             _realtimePreviewMode = mode;
+            if (HasValidMaskData()) _dirty = true; // v0.12.5：预览内容随工程/恢复点保存（realtimeMode）
             if (_realtimePreviewEnabled && _realtimeOverrides.Count > 0) UpdateRealtimePreviewTexture(true);
             if (_targetTexture != null && HasValidMaskData())
             {
@@ -617,28 +619,12 @@ namespace Yuwanovo.MaskPainter
 
         private void DrawRealtimePreviewOptions()
         {
-            bool enabled = EditorGUILayout.ToggleLeft(new GUIContent("实时渲染到场景模型", "把当前图层合成结果实时应用到场景中引用当前贴图的材质副本；不改原材质/原贴图；关闭/切图/保存/进入播放/关窗时恢复。"), _realtimePreviewEnabled);
-            if (enabled != _realtimePreviewEnabled) SetRealtimePreviewEnabled(enabled);
-            if (!_realtimePreviewEnabled)
-            {
-                EditorGUILayout.LabelField("已关闭：场景模型显示原始材质。", EditorStyles.miniLabel);
-                return;
-            }
-            int mode = EditorGUILayout.Popup("预览内容", _realtimePreviewMode, RealtimePreviewModeNames);
-            if (mode != _realtimePreviewMode) SetRealtimePreviewMode(mode);
-            if (_realtimeMatchedSlots > 0)
-            {
-                EditorGUILayout.LabelField("● 已应用 " + _realtimeMatchedSlots + " 个材质槽（" + _realtimeMatchedRenderers + " 个 Renderer / " + _realtimeMatchedProps + " 个贴图属性）", EditorStyles.miniLabel);
-            }
-            else
-            {
-                EditorGUILayout.LabelField("未找到引用当前贴图的场景材质；贴图可能只用于预制体或未加载场景。", EditorStyles.wordWrappedMiniLabel);
-            }
-            EditorGUILayout.LabelField("在 Scene 视图查看实时效果；预览贴图长边 ≤" + RealtimePreviewMaxDim + "。保存场景/切图/进入播放/关闭窗口时自动恢复原材质。", EditorStyles.wordWrappedMiniLabel);
-            EditorGUILayout.LabelField("彩色叠加：图层按 source-over 合成并更新 alpha（默认底图层=所选贴图时，原图就在图层中）；黑白：不透明灰度（含底图层内容）；半透明：按左侧叠加比例。", EditorStyles.wordWrappedMiniLabel);
+            // v0.12.5：精简实时预览 UI（方案一）——开关+刷新一行、预览内容一行、状态一行；详细说明收进 tooltip，不再占多行。
             using (new EditorGUILayout.HorizontalScope())
             {
-                if (GUILayout.Button(new GUIContent("重新匹配材质并刷新", "场景里新增/更换了使用该贴图的模型后，点此重新检测并应用"), GUILayout.Height(22f)))
+                bool enabled = EditorGUILayout.ToggleLeft(new GUIContent("实时预览", "实时渲染到场景模型：把当前图层合成结果应用到场景中引用当前贴图的材质副本；不改原材质/原贴图；关闭/切图/保存/进入播放/关闭窗口时自动恢复；预览贴图长边 ≤" + RealtimePreviewMaxDim + "。"), _realtimePreviewEnabled);
+                if (enabled != _realtimePreviewEnabled) SetRealtimePreviewEnabled(enabled);
+                if (GUILayout.Button(new GUIContent("刷新", "场景里新增/更换了使用该贴图的模型后，重新检测并应用实时预览"), GUILayout.Width(42f), GUILayout.Height(18f)))
                 {
                     ApplyRealtimePreviewIfNeeded();
                     if (_realtimeMatchedSlots > 0)
@@ -647,6 +633,21 @@ namespace Yuwanovo.MaskPainter
                         SetStatus("未找到引用当前贴图的场景材质。", MessageType.Warning);
                     Repaint();
                 }
+            }
+            if (!_realtimePreviewEnabled)
+            {
+                EditorGUILayout.LabelField("已关闭（场景显示原始材质）", EditorStyles.miniLabel);
+                return;
+            }
+            int mode = EditorGUILayout.Popup(new GUIContent("预览内容", "彩色叠加：图层按 source-over 合成（默认底图层=所选贴图时原图就在图层中）；仅黑白蒙版：不透明灰度（含底图层内容）；半透明叠加：按左侧叠加比例。"), _realtimePreviewMode, RealtimePreviewModeNames);
+            if (mode != _realtimePreviewMode) SetRealtimePreviewMode(mode);
+            if (_realtimeMatchedSlots > 0)
+            {
+                EditorGUILayout.LabelField(new GUIContent("● " + _realtimeMatchedSlots + " 槽 · " + _realtimeMatchedRenderers + "R · " + _realtimeMatchedProps + " 属性（Scene 查看）", "在 Scene 视图查看实时效果；保存场景/切图/进入播放/关闭窗口时自动恢复原材质。"), EditorStyles.miniLabel);
+            }
+            else
+            {
+                EditorGUILayout.LabelField("未匹配到场景材质（可能在预制体/未加载场景）", EditorStyles.miniLabel);
             }
         }
     }

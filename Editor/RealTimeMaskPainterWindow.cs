@@ -7,7 +7,7 @@ using UnityEngine.SceneManagement;
 namespace Yuwanovo.MaskPainter
 {
     /// <summary>
-    /// 实时蒙版绘制 v0.12.4（快速选择=UV 区域/发撮选择、所选贴图/图片=默认底图层可编辑、快速滑动画笔连续插值+增量预览、PS 式图层/画布外像素、PSD 互通、多图层变换实时预览、图片作选中层底图、钢笔锚点拉手柄/拖段调曲线、撤销预算、自动保存、GPU 合成、HUD）
+    /// 实时蒙版绘制 v0.12.5（UV 区域快速选择+边缘拓补/靶标光标、界面精简（移除载入蒙版入口/精简实时预览）、所选贴图/图片=默认底图层可编辑、快速滑动画笔连续插值+增量预览、PS 式图层/画布外像素、PSD 互通、多图层变换实时预览、图片作选中层底图、钢笔锚点拉手柄/拖段调曲线、撤销预算、自动保存、GPU 合成、HUD）
     /// 布局：左侧窄栏（扫描当前场景贴图 + 画笔 + 保存），右侧大画布（原图上实时画黑白蒙版）。
     /// - 贴图从"当前场景里被材质引用的 Texture2D"扫描列表里选
     /// - 黑白蒙版：RGB=黑白值，Alpha=绘制覆盖度（仅预览用，保存时输出不透明 PNG）
@@ -191,7 +191,6 @@ namespace Yuwanovo.MaskPainter
         }
 
         private Texture2D _targetTexture;
-        private Texture2D _loadMaskSource;
 
         private Texture2D _maskPreview;
         private Texture2D _cursorRing;
@@ -667,7 +666,6 @@ namespace Yuwanovo.MaskPainter
             _baseSource = BaseSourceKind.TargetTexture;
             _baseIsLayer = false;
             InvalidateBasePixels();
-            _loadMaskSource = null;
             ResetFileSaveState();
             _zoom = 1f;
             _pan = Vector2.zero;
@@ -814,7 +812,6 @@ namespace Yuwanovo.MaskPainter
             _docName = "";
             _docKey = "";
             InvalidatePreviewBBox();
-            _loadMaskSource = null;
             _undoStack.Clear();
             _dirty = false;
             ResetFileSaveState();
@@ -1066,17 +1063,7 @@ namespace Yuwanovo.MaskPainter
                 if (GUILayout.Button(new GUIContent("添加 PSD…", "分层导入：保留组/层名/顺序/显隐；文字/形状/智能对象用缓存像素栅格化；调整/效果烘焙；导入前提示强制栅格化"), GUILayout.Height(22f)))
                     AddPsdDialog();
             }
-            EditorGUILayout.LabelField("可直接把图片/PSD 拖入窗口（资源管理器或 Unity Project）；图片→当前选中图层的底图（其他层不动，可自由变换），空文档→默认底图层新工程；点贴图列表→所选贴图作为默认底图层（可编辑）；PSD→分层导入；文件按内容哈希去重；外部拖入无效时请用按钮（并检查 Unity 是否以管理员身份运行）。", EditorStyles.wordWrappedMiniLabel);
-
-            DrawSectionHeader("载入已有蒙版 / 图片");
-            _loadMaskSource = (Texture2D)EditorGUILayout.ObjectField(_loadMaskSource, typeof(Texture2D), false);
-            using (new EditorGUI.DisabledScope(_loadMaskSource == null || !HasValidMaskData()))
-            {
-                if (GUILayout.Button(new GUIContent("载入到当前图层（其它层保留）", "仅作用于当前选中像素图层，其它图层不动；无选区=替换当前层；有选区=只叠加到选区内（PS 式选区裁剪）"), GUILayout.Height(22f)))
-                {
-                    LoadMaskCopy(_loadMaskSource);
-                }
-            }
+            EditorGUILayout.LabelField("图片/PSD 可拖入窗口（或点上方按钮）；空文档→默认底图层；已有文档→当前层底图；文件按哈希去重。", EditorStyles.wordWrappedMiniLabel);
 
             if (!HasValidMaskData()) return;
 
@@ -1297,7 +1284,11 @@ namespace Yuwanovo.MaskPainter
             }
             if (_marqueeActive) DrawMarqueeGuide(rect, drawRect);
             if (_gradientDragging) DrawGradientGuide(rect, drawRect);
-            if (!_transformActive && (_tool == MaskTool.Brush || _tool == MaskTool.Eraser || _tool == MaskTool.QuickSelection) && _hoverInCanvas && _cursorRing != null)
+            if (!_transformActive && _hoverInCanvas && _tool == MaskTool.QuickSelection && IsUvQuickPointerMode())
+            {
+                DrawUvQuickCursor(new Rect(0f, 0f, rect.width, rect.height), new Vector2(_hoverMouse.x - rect.x, _hoverMouse.y - rect.y));
+            }
+            else if (!_transformActive && (_tool == MaskTool.Brush || _tool == MaskTool.Eraser || _tool == MaskTool.QuickSelection) && _hoverInCanvas && _cursorRing != null)
             {
                 float maskScale = drawRect.width / Mathf.Max(1, _maskW);
                 bool quick = _tool == MaskTool.QuickSelection;

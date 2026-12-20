@@ -953,5 +953,77 @@ namespace Yuwanovo.MaskPainter
             selectedCount = Mathf.RoundToInt(sum / 255f);
             return cover;
         }
+
+        /// <summary>
+        /// v0.12.5：选区边缘拓补（向外扩展 radiusPx 像素，默认 0 返回原选区副本）。
+        /// 用 3-4 chamfer 距离变换（O(N)，两遍扫描）+ 外缘抗锯齿覆盖度：原选区像素保持原覆盖度，
+        /// 仅对原为 0 的外部像素按 distance 写 cov=clamp01(radius+1-distance)*255；radius=1 时紧邻环约 255、对角约 170。
+        /// 内存：distance 数组 1 字节/像素；radius ≤ 32；坐标/数组无效返回 null 或入参副本。
+        /// </summary>
+        public static byte[] ExpandSelection(byte[] selection, int width, int height, int radiusPx)
+        {
+            if (selection == null) return null;
+            if (width <= 0 || height <= 0 || selection.Length != width * height) return (byte[])selection.Clone();
+            if (radiusPx <= 0) return (byte[])selection.Clone();
+            radiusPx = Mathf.Min(radiusPx, 32);
+            int len = selection.Length;
+            int cap = Mathf.Min(250, (radiusPx + 2) * 3);
+            var dist = new byte[len];
+            for (int i = 0; i < len; i++) dist[i] = selection[i] != 0 ? (byte)0 : (byte)cap;
+            // 前向：左、上、左上、右上
+            for (int y = 0; y < height; y++)
+            {
+                int row = y * width;
+                for (int x = 0; x < width; x++)
+                {
+                    int idx = row + x;
+                    int d = dist[idx];
+                    if (d == 0) continue;
+                    if (x > 0) { int v = dist[idx - 1] + 3; if (v < d) d = v; }
+                    if (y > 0)
+                    {
+                        int up = idx - width;
+                        int v = dist[up] + 3; if (v < d) d = v;
+                        if (x > 0) { v = dist[up - 1] + 4; if (v < d) d = v; }
+                        if (x + 1 < width) { v = dist[up + 1] + 4; if (v < d) d = v; }
+                    }
+                    dist[idx] = (byte)(d > cap ? cap : d);
+                }
+            }
+            // 后向：右、下、左下、右下
+            for (int y = height - 1; y >= 0; y--)
+            {
+                int row = y * width;
+                for (int x = width - 1; x >= 0; x--)
+                {
+                    int idx = row + x;
+                    int d = dist[idx];
+                    if (d == 0) continue;
+                    if (x + 1 < width) { int v = dist[idx + 1] + 3; if (v < d) d = v; }
+                    if (y + 1 < height)
+                    {
+                        int dn = idx + width;
+                        int v = dist[dn] + 3; if (v < d) d = v;
+                        if (x > 0) { v = dist[dn - 1] + 4; if (v < d) d = v; }
+                        if (x + 1 < width) { v = dist[dn + 1] + 4; if (v < d) d = v; }
+                    }
+                    dist[idx] = (byte)(d > cap ? cap : d);
+                }
+            }
+            var result = new byte[len];
+            for (int i = 0; i < len; i++)
+            {
+                byte raw = selection[i];
+                if (raw != 0) { result[i] = raw; continue; }
+                int d3 = dist[i];
+                if (d3 >= cap) continue;
+                float distance = d3 / 3f;
+                float cov = radiusPx + 1f - distance;
+                if (cov <= 0f) continue;
+                if (cov > 1f) cov = 1f;
+                result[i] = (byte)Mathf.RoundToInt(cov * 255f);
+            }
+            return result;
+        }
     }
 }

@@ -146,6 +146,7 @@ namespace Yuwanovo.MaskPainter
             ResetPenDrag();
             DestroyPenOverlay();
             ResetSelectionToolState();
+            ClearQuickExpandContext();
         }
 
         private void DestroySelectionOverlay()
@@ -729,6 +730,7 @@ namespace Yuwanovo.MaskPainter
             _hasSelection = false;
             _selectionCount = 0;
             DestroySelectionOverlay();
+            ClearQuickExpandContext();
             SetStatus("已取消选区。", MessageType.Info);
             Repaint();
         }
