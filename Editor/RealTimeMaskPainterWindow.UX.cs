@@ -189,11 +189,16 @@ namespace Yuwanovo.MaskPainter
                     MaskBlend.ToStraightBytes(pr, pg, pb, pa, out r, out g, out b, out a);
                     return new Color32(r, g, b, a);
                 }
+                if (_baseIsLayer)
+                {
+                    Color32 rc;
+                    if (TryGetReferencePixel(cx, cy, out rc)) return new Color32(rc.r, rc.g, rc.b, 255);
+                }
                 return new Color32(baseC.r, baseC.g, baseC.b, 255);
             }
             // 模式 0/1：底图 + 可见图层（模式 1 用“半透明叠加”比例），再叠到画布底色（不透明）。
             float bg = EyedropperCanvasBackground;
-            float scale = _displayMode == 1 ? Mathf.Clamp01(_overlayOpacity) : 1f;
+            float scale = (_displayMode == 1 && !_baseIsLayer) ? Mathf.Clamp01(_overlayOpacity) : 1f;
             CompositeOverBaseAt(visible, cx, cy, baseC, out pr, out pg, out pb, out pa, scale);
             float keep = 1f - pa;
             return new Color32(
@@ -236,7 +241,7 @@ namespace Yuwanovo.MaskPainter
                     if (source == 2)
                     {
                         Color32 b;
-                        if (!TryGetBasePixel(x, y, out b)) b = new Color32(0, 0, 0, 0);
+                        if (!TryGetReferencePixel(x, y, out b)) b = new Color32(0, 0, 0, 0);
                         sumR += b.r; sumG += b.g; sumB += b.b;
                         count++;
                     }
@@ -297,9 +302,9 @@ namespace Yuwanovo.MaskPainter
                     int y = Mathf.Clamp(cy + dy, 0, _maskH - 1);
                     for (int dx = -half; dx <= half; dx++)
                     {
-                        int x = Mathf.Clamp(cx + dx, 0, _maskW - 1);
-                        Color32 b;
-                        if (!TryGetBasePixel(x, y, out b)) b = new Color32(0, 0, 0, 0);
+                            int x = Mathf.Clamp(cx + dx, 0, _maskW - 1);
+                            Color32 b;
+                            if (!TryGetReferencePixel(x, y, out b)) b = new Color32(0, 0, 0, 0);
                         sumR += b.r; sumG += b.g; sumB += b.b;
                         count++;
                     }

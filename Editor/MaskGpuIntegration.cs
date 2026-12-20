@@ -57,6 +57,8 @@ namespace Yuwanovo.MaskPainter
         {
             pixels = null;
             if (!MaskGpuCompositor.IsAvailable) return false;
+            // v0.12.3：底图作为默认图层内容时，底图已在 layers 中，不再额外叠独立底图（避免重复/半透明贴图双重叠加）。
+            if (_baseIsLayer) includeBase = false;
             List<MaskLayerNode> visible = GetVisibleLayersBottomToTop(includeTransforming);
             if (!GpuPreferFor(visible.Count, outW, outH)) return false;
             List<MaskGpuLayer> inputs;

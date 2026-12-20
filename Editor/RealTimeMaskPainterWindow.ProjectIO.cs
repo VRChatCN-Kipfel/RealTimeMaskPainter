@@ -15,7 +15,7 @@ namespace Yuwanovo.MaskPainter
     public sealed partial class RealTimeMaskPainterWindow
     {
         private const string ProjectMagic = "MPK1";
-        private const string AppVersionLabel = "0.12.2";
+        private const string AppVersionLabel = "0.12.3";
 
         [Serializable]
         private sealed class ProjectLayerRec
@@ -33,6 +33,8 @@ namespace Yuwanovo.MaskPainter
             public int h;
             public int depth;
             public bool pixels;
+            // v0.12.3：默认底图层（所选贴图/图片作为图层内容）
+            public bool isBaseLayer;
         }
 
         [Serializable]
@@ -46,6 +48,8 @@ namespace Yuwanovo.MaskPainter
             public bool hasBase = true;
             public string baseMode = "embedded";
             public string baseName = "";
+            // v0.12.3：底图已作为默认图层内容（不再有独立底图段；旧版本忽略此字段并按 hasBase=false 处理）
+            public bool baseIsLayer;
             public string targetGuid = "";
             public string targetPath = "";
             public int activeId;
@@ -516,7 +520,8 @@ namespace Yuwanovo.MaskPainter
                     w = n.isGroup ? 0 : n.w,
                     h = n.isGroup ? 0 : n.h,
                     depth = depth,
-                    pixels = !n.isGroup && HasLayerPixels(n)
+                    pixels = !n.isGroup && HasLayerPixels(n),
+                    isBaseLayer = !n.isGroup && n.isBaseLayer
                 });
                 if (n.isGroup && n.children != null) CollectLayerRecs(n.children, depth + 1, recs);
             }
@@ -547,6 +552,12 @@ namespace Yuwanovo.MaskPainter
             m.canvasW = _maskW;
             m.canvasH = _maskH;
             m.hasBase = _basePixels != null && _basePixels.Length == _maskW * _maskH;
+            // v0.12.3：底图作为默认图层内容时不写独立底图段（底图就在图层里）。
+            if (_baseIsLayer)
+            {
+                m.hasBase = false;
+                m.baseIsLayer = true;
+            }
             m.baseMode = m.hasBase ? "embedded" : "none";
             m.baseName = DocumentDisplayName();
             m.baseNameForRecovery = m.baseName;
@@ -784,7 +795,8 @@ namespace Yuwanovo.MaskPainter
                         expanded = r.expanded,
                         opacity = Mathf.Clamp(r.opacity, 0, 255),
                         blendMode = r.isGroup ? MaskBlend.Normal : MaskBlend.NormalizeKey(r.blend),
-                        thumbnailDirty = true
+                        thumbnailDirty = true,
+                        isBaseLayer = !r.isGroup && r.isBaseLayer
                     };
                     maxId = Math.Max(maxId, n.id);
                     if (n.isGroup)
@@ -935,6 +947,8 @@ namespace Yuwanovo.MaskPainter
                         BuildUvWireframe(tex);
                     }
                 }
+                // v0.12.3：旧工程底图=贴图 → 迁移为默认底图层；新工程恢复 baseIsLayer/底图层标记；独立底图保持。
+                FinalizeLoadedBaseAndLayers(m, basePixels);
                 if (_hasSelection) RebuildSelectionOverlay(true); else DestroySelectionOverlay();
                 DestroyAllLayerThumbnails();
                 UpdateMaskPreview();
@@ -970,6 +984,131 @@ namespace Yuwanovo.MaskPainter
                 {
                     MaskLayerNode r = FindNodeById(n.children, id);
                     if (r != null) return r;
+                }
+            }
+            return null;
+        }
+
+        // ------------------------------------------------------------
+        // v0.12.3：加载工程/恢复点后的底图处理
+        // - 新格式 baseIsLayer / 图层 isBaseLayer：底图已在图层中，不参与独立底图合成；参考底图按关联贴图重建。
+        // - 旧格式（v0.12.2 及更早）底图=关联贴图：自动迁移为默认底图层（复用空层/新增最底），其它图层保留。
+        // - 独立底图（设为底图导入图片/PSD 底图/无关联贴图）：保持旧语义（_baseIsLayer=false）。
+        // ------------------------------------------------------------
+
+        private void FinalizeLoadedBaseAndLayers(ProjectManifest m, Color32[] basePixels)
+        {
+            int W = _maskW, H = _maskH;
+            bool hadBase = basePixels != null && basePixels.Length == W * H;
+            bool baseEmpty = !hadBase || IsPixelArrayTransparent(basePixels);
+            Texture2D target = _targetTexture;
+            bool flag = m != null && m.baseIsLayer;
+            bool legacyTextureDoc = !flag && hadBase && target != null && BaseMatchesTexture(basePixels, target);
+            bool noBaseWithTarget = !flag && !hadBase && target != null;
+            bool treatAsLayer = flag || legacyTextureDoc || noBaseWithTarget;
+            if (treatAsLayer)
+            {
+                _baseIsLayer = true;
+                Color32[] reference = null;
+                if (target != null)
+                {
+                    if (legacyTextureDoc)
+                    {
+                        reference = basePixels;
+                    }
+                    else
+                    {
+                        reference = new Color32[W * H];
+                        CopyTexturePixels(target, reference, W, H);
+                    }
+                    _basePixels = reference;
+                    _basePixelsFor = target;
+                    _baseSource = BaseSourceKind.TargetTexture;
+                }
+                else
+                {
+                    _basePixels = hadBase ? basePixels : new Color32[W * H];
+                    _basePixelsFor = null;
+                    _baseSource = hadBase ? BaseSourceKind.ImportedImage : BaseSourceKind.None;
+                }
+                MaskLayerNode baseLayer = FindBaseLayer();
+                if (baseLayer == null && reference != null)
+                {
+                    MaskLayerNode match = FindLayerMatchingReference(reference, W, H);
+                    if (match != null)
+                    {
+                        match.isBaseLayer = true;
+                        match.thumbnailDirty = true;
+                        baseLayer = match;
+                    }
+                }
+                if (baseLayer == null && hadBase && !baseEmpty)
+                {
+                    string nm = target != null && !string.IsNullOrEmpty(target.name) ? target.name
+                        : (m != null && !string.IsNullOrEmpty(m.baseName) ? m.baseName : "底图");
+                    baseLayer = ReuseOrAddBaseLayerForLoaded(basePixels, W, H, nm);
+                }
+                if (baseLayer != null)
+                {
+                    if (_activeLayer == null || _activeLayer.isGroup || !ContainsNode(_layerRoots, _activeLayer) || IsLayerEffectivelyEmpty(_activeLayer))
+                    {
+                        _activeLayer = baseLayer;
+                    }
+                    bool keepSelection = _selectedNode != null && !_selectedNode.isGroup && ContainsNode(_layerRoots, _selectedNode) &&
+                                         _selectedNodes.Contains(_selectedNode) && !IsLayerEffectivelyEmpty(_selectedNode) && _selectedNode != baseLayer;
+                    if (!keepSelection || !HasAnyNonEmptyLayerExcept(baseLayer))
+                    {
+                        SelectOnly(baseLayer);
+                    }
+                    else if (_activeLayer != null && !_selectedNodes.Contains(_activeLayer))
+                    {
+                        _selectedNodes.Add(_activeLayer);
+                    }
+                }
+                if (legacyTextureDoc) _dirty = true;
+            }
+            else
+            {
+                _baseIsLayer = false;
+                _basePixels = hadBase ? basePixels : new Color32[W * H];
+                _basePixelsFor = null;
+                _baseSource = hadBase ? BaseSourceKind.ImportedImage : BaseSourceKind.None;
+            }
+        }
+
+        private MaskLayerNode ReuseOrAddBaseLayerForLoaded(Color32[] pixels, int W, int H, string name)
+        {
+            if (pixels == null || pixels.Length != W * H) return null;
+            MaskLayerNode reuse = FindEmptyLayerForBase(null);
+            if (reuse != null)
+            {
+                ApplyLayerAsBaseContent(reuse, pixels, W, H, name, true);
+                return reuse;
+            }
+            return AddBaseLayerNode(name, pixels, W, H, true);
+        }
+
+        private MaskLayerNode FindLayerMatchingReference(Color32[] reference, int W, int H)
+        {
+            if (reference == null || reference.Length != W * H) return null;
+            return FindLayerMatchingRecursive(_layerRoots, reference, W, H);
+        }
+
+        private static MaskLayerNode FindLayerMatchingRecursive(List<MaskLayerNode> nodes, Color32[] reference, int W, int H)
+        {
+            if (nodes == null) return null;
+            for (int i = nodes.Count - 1; i >= 0; i--)
+            {
+                MaskLayerNode n = nodes[i];
+                if (n == null) continue;
+                if (n.isGroup)
+                {
+                    MaskLayerNode r = FindLayerMatchingRecursive(n.children, reference, W, H);
+                    if (r != null) return r;
+                }
+                else if (n.x == 0 && n.y == 0 && n.w == W && n.h == H && PixelsMatchSample(n.pixels, reference, W, H))
+                {
+                    return n;
                 }
             }
             return null;

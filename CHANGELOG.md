@@ -1,5 +1,26 @@
 # 更新日志（CHANGELOG）
 
+## v0.12.3 — 所选贴图/图片作为默认底图层（图层面板可见、可直接编辑）（2026-12-20）
+
+> 按用户确认方案：点“贴图”列表选择贴图编辑时，所选贴图直接成为图层面板中的**默认底图层**（可直接画/擦/变换；不再有独立底图；黑白蒙版/仅黑白预览会包含贴图内容）。旧工程/自动保存自动迁移；`.mpmask` 向后兼容（新增 `baseIsLayer`/`isBaseLayer`），可直接覆盖升级。
+
+### 功能/行为
+- **选贴图 → 默认底图层**：`SetTargetTexture` 新文档/同贴图/缓存恢复时调用 `EnsureSelectedTextureAsDefaultLayer`：复用空白默认层（如“图层 1/图层 3”，替换为贴图内容）或新增最底层；名称=贴图名、缩略图=贴图；已是默认层则不覆盖用户编辑。`_basePixels` 仅作“原图参考”（吸管/魔棒/快速选择优先默认底图层当前像素）。
+- **默认底图层为普通可编辑层**：绘制/橡皮擦/填充/反相/清空/选区/载入/渐变/自由变换/撤销/复制/显隐/不透明度/混合全部可用；`_activeLayer`/选择默认指向该层（若文档只有该层/其他层为空）。
+- **不重复叠底图**：新增 `_baseIsLayer`；`TryComposeVisibleGpu` 强制 `includeBase=false`、CPU `TryGetBasePixel` 在 `_baseIsLayer` 返回透明、`BuildVisibleCompositePixels` 与 `BuildExportPixels` 一致；PSD 导出 `IncludeBase=false`（底图层作为普通层导出）；实时预览/画布预览相应处理（模式 1/2 在 `_baseIsLayer` 下按图层原样显示，不额外压暗）。
+- **图片新建/设为底图**：`CreateDocumentFromImageBase` 默认层=图片（`isBaseLayer=true`，名称=图片名）；`ApplyImageAsBase` 拆出 `ApplyImageAsBaseReplaceCurrent`（探针可无弹窗调用）把图片作为默认底图层（替换旧默认层/复用空层/新增最底），其它图层保留；`添加图片…` 到已有文档仍按 v0.12.1 合并到当前选中层（原内容在上）。
+- **旧工程/自动保存迁移**（`FinalizeLoadedBaseAndLayers`）：加载旧工程时，若底图≈关联贴图 → 迁移为默认底图层（复用空白层/新增最底），保留其它图层；底图=导入图片/PSD/无关联贴图 → 保持独立底图旧语义。旧版保存的新工程（`hasBase=false` + 关联贴图 + 无 `isBaseLayer` 标记）按贴图参考识别并认领默认层。
+- **工程格式**：`ProjectManifest.baseIsLayer`、`ProjectLayerRec.isBaseLayer`；`_baseIsLayer` 时 `hasBase=false`（不写独立底图段），加载时按关联贴图重建参考底图（`_basePixelsFor`）；`CachedDocument.baseIsLayer` 随会话缓存保存/恢复；`LoadProjectFile` 支持迁移后旧/新工程；旧版本打开新工程可正常显示（无底图+贴图层）。
+- **参考像素**：新增 `ReferenceCanvasPixels()`/`TryGetReferencePixel()`/`FindBaseLayer()`/`FindLayerMatchingReference()`/`BaseMatchesTexture()`/`FindEmptyLayerForBase()` 等；魔棒、快速选择、吸管（原图/合成结果）改用参考/底图层；`TryGetBasePixel` 仅用于独立底图合成。
+- **UI 文案**：选贴图状态、添加图片/设为底图/拖入提示、实时预览说明、对话框文案更新（“默认底图层=贴图/图片，可编辑；黑白蒙版含底图层内容”）。
+- **兼容/限制**：PSD 导入的底图仍为独立底图；旧工程中与关联贴图不一致的底图保留独立底图；默认底图层参与图层合成后，黑白蒙版/彩色图层/仅黑白预览包含贴图内容；旧版（v0.12.2）打开新工程不识别 `isBaseLayer`（无独立底图段，显示正常；旧版另存后再用新版打开可通过贴图匹配认领）。
+
+### 验证
+- `V0123Probe` **20/20 PASS**：新贴图文档=默认底图层（内容/名称/选中）；合成不重复 `VisibleComposite==ExportPixels`（GPU/CPU max=0）；底图层绘制+撤销；参考像素/魔棒；保存/加载（无独立底图段、参考重建）；换图 A/B/A 缓存编辑保留；场景实时预览 overrides=7、GPU==CPU max=0；旧 v0.12.2 工程（底图 1_tuned_195219 + 空白图层 3）迁移为默认层且无重复；旧 v0.12.1 工程（渐变 1 + 图层 1 + 底图 1）保留图层并新增默认层；图片新建=默认底图层；`ApplyImageAsBaseReplaceCurrent` 替换默认层保留其它层；PSD 导出成功。
+- 真实鼠标/界面：旧 autosave 副本迁移后图层面板显示 `1_tuned_195219`（缩略图=贴图，原“图层 3”位置）；真实鼠标在默认底图层绘制（undo 1、dirty、像素变化）、真实 `Alt+Z` 撤销（像素恢复）；见内部证据（不随包分发）。
+- 生产自检 `自检（不改材质）` 23 项 PASS + `自检 v0.12（PSD/GPU/HUD/混合）` 6/6 PASS。
+- 数据保护：用户原有 `MaskPainterProjects`（含 `autosave_e1d63...`=底图 1_tuned_195219 + 空白图层 3）已备份并在交付前恢复；`Assets/MaskPainter/Images` 用户图片未动。
+
 ## v0.12.2 — 画笔快速滑动优化 / 钢笔拖拽调曲线 / 选贴图即所选贴图底图（2026-12-19）
 
 > 性能与交互修复；`.mpmask`/PSD 格式与设置键不变，可直接覆盖升级。证据与截图在作者内部工作区（不随公开包分发）；验证见 [VALIDATION_REPORT.md](VALIDATION_REPORT.md)。

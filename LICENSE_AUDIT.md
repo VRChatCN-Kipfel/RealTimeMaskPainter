@@ -1,9 +1,9 @@
-# 开源许可证审核报告 — RealTimeMaskPainter v0.12.2
+# 开源许可证审核报告 — RealTimeMaskPainter v0.12.3
 
-- 审核日期：2026-12-19（v0.12.0 交付前/后复核；v0.12.1 增量复核见 §10；v0.12.2 增量复核见 §11）
-- 审核对象：`<plugin-repo>`（源码+文档）、`<delivery-package>/`、`RealTimeMaskPainter_v0.12.2.unitypackage`、`RealTimeMaskPainter_v0.12.2.zip`、开发期参考素材/工作区（`<internal-workspace>/`，不随包分发）
+- 审核日期：2026-12-19 ~ 2026-12-20（v0.12.0 交付前/后复核；v0.12.1 增量复核见 §10；v0.12.2 增量复核见 §11；v0.12.3 增量复核见 §13）
+- 审核对象：`<plugin-repo>`（源码+文档）、`<delivery-package>/`、`RealTimeMaskPainter_v0.12.3.unitypackage`、`RealTimeMaskPainter_v0.12.3.zip`、开发期参考素材/工作区（`<internal-workspace>/`，不随包分发）
 - 审核范围：第三方代码/算法/文档参考的许可证与归属；交付包中第三方代码/素材/二进制；GPL/AGPL 等 copyleft 风险；文档/截图/测试样例的版权与隐私；MIT/BSD/Apache 义务履行（版权声明、许可文本随附、NOTICE、商标）。
-- 结论：**可开源发布（低残余风险）**。未发现 GPL/AGPL 或未声明第三方代码；审核发现并已整改：交付包截图含第三方/用户美术、许可声明不完整/个别版权信息不准确、文档含本机绝对路径与内部证据、unitypackage 未随附 MIT 许可文本。整改后公开包仅含原创代码 + 文档 + 许可声明（无样例/截图/参考源码）。**v0.12.1 增量复核（§10）与 v0.12.2 增量复核（§11）：仅修改本项目原创代码与文档，未新增第三方代码/素材/依赖；PSD codec 11 文件与许可文件未改；验证截图不随公开包分发（v0.12.1 为自绘图案，v0.12.2 为真实窗口实拍，仅内部证据）；结论维持“可开源发布（低残余风险）”。** 本报告为工程合规审核，不构成法律意见；商业/高风险发布建议由律师复核。
+- 结论：**可开源发布（低残余风险）**。未发现 GPL/AGPL 或未声明第三方代码；审核发现并已整改：交付包截图含第三方/用户美术、许可声明不完整/个别版权信息不准确、文档含本机绝对路径与内部证据、unitypackage 未随附 MIT 许可文本。整改后公开包仅含原创代码 + 文档 + 许可声明（无样例/截图/参考源码）。**v0.12.1 增量复核（§10）、v0.12.2 增量复核（§11）与 v0.12.3 增量复核（§13）：仅修改本项目原创代码与文档，未新增第三方代码/素材/依赖；PSD codec 11 文件与许可文件未改；验证截图不随公开包分发（v0.12.1 为自绘图案，v0.12.2/v0.12.3 为真实窗口实拍，仅内部证据）；结论维持“可开源发布（低残余风险）”。** 本报告为工程合规审核，不构成法律意见；商业/高风险发布建议由律师复核。
 
 ---
 
@@ -189,62 +189,20 @@
 
 ---
 
-## 13. 发布授权与 AGENTS.md 规则补充（2026-12-19 21:45 +08:00）
+## 13. v0.12.3 增量复核与交付校验（2026-12-20）
 
-> **后续（21:57）**：主已确认 **删除 v0.12.1 + v0.12.2 的 tag 与 Release**，并选择 **暂不更新 Release、仅保留仓库更新**；执行结果与营销 README 重写见 §14。§13 中“待确认/未删除”的描述已被 §14 取代。
+### 13.1 变更范围与许可结论
 
-- **授权边界**：按后续要求，`AGENTS.md` 明确：每轮须验证 git 变更（`git status --porcelain`、`git diff --stat`、`git diff --cached --stat`）与远端状态（issue/PR/落后/ahead/tag/Release）；**`commit`/`push` 可按需进行**；**打 tag、移动/删除 tag、创建或更新 Release（含替换 Release 附件）必须先取得仓库主人明确确认**，未确认时只提交/推送代码。
-- **既有 tag/Release 说明**：`v0.12.1`（20:52）与 `v0.12.2`（21:29）两个 tag 及对应 Release 是在该授权规则加入前由本会话创建的；按新规则须向主人说明并请其确认保留/撤销，**未获确认前不删除、不移动、不替换附件**。`v0.12.2` 仍为当前最新 Release（含 AGENTS.md 上一版）；仓库 main 的 AGENTS.md/README/PUBLISHING_CHECKLIST/本审核为更新版（含“打 tag 需主确认”规则）。
-- **文档/包状态**：本轮仅更新仓库文档并提交/推送（`docs:` 提交），**未打新 tag、未更新 Release 附件、未重建 Release zip**（因此 Release zip 仍为 21:24 版 AGENTS；待主人确认是否以新 tag 发布、替换 v0.12.2 附件，或仅保留仓库更新）。如主人确认更新 Release，再按 §6/§12 流程重建 zip/更新 SHA 并发布/替换，同时记录新校验值。
-- **合规**：文档改动不涉及第三方代码/素材/许可证；仓库/历史/包敏感扫描继续为真实命中 0；本轮提交身份仍为 `TsumireNyaOfficial`。
+- **改动文件（11 个，全部为本项目原创）**：`MaskDocumentCore.cs`、`MaskGpuIntegration.cs`、`MaskPainterPsdBridge.cs`、`RealTimeMaskPainterWindow.ColorLayers.cs`、`RealTimeMaskPainterWindow.cs`、`RealTimeMaskPainterWindow.ImageImport.cs`、`RealTimeMaskPainterWindow.ProjectIO.cs`、`RealTimeMaskPainterWindow.RealtimePreview.cs`、`RealTimeMaskPainterWindow.SelectionTools.cs`、`RealTimeMaskPainterWindow.Tools.cs`、`RealTimeMaskPainterWindow.UX.cs`；另同步文档/版本注释并重打包。
+- **未改动**：`Editor/Psd/*.cs` 11 文件（冻结哈希保持）、`LICENSE.md`、`Editor/THIRD_PARTY_NOTICES.md`、根 `LICENSE`/`NOTICE`、`HardwareSampler.cs`、`MaskPainterSelfTest.cs`、`MaskPainterV012SelfTest.cs`、`MaskSelection.cs`、`MaskPainterBrush.cs`、`Shaders/MaskPainterCompose.shader` 等；未新增第三方库/代码/素材/二进制/字体/图片随包。
+- **新代码合规**：默认底图层（`isBaseLayer`/`_baseIsLayer`）、旧工程迁移（`FinalizeLoadedBaseAndLayers`/`BaseMatchesTexture`）、参考像素（`ReferenceCanvasPixels`/`TryGetReferencePixel`）、底图去重合成、图片新建/替换、工程字段与缓存均为本项目原创实现（沿用既有 source-over/混合公式与公开数学）；未引入 GPL/AGPL 或未声明代码。
+- **截图/素材**：v0.12.3 真实窗口实拍（`v0123_ui_legacy_migrated.png`、`v0123_ui_painted_base_layer.png`、`v0123_ui_after_altz_undo.png`）含用户工程贴图/UI 文字/内部路径；按既定政策**仅内部证据、不随公开包分发**；公开包仍不含任何截图/样例/参考源码。
+- **文档脱敏**：README/CHANGELOG/VALIDATION_REPORT/OPTIMIZATION_ROUNDS/LICENSE_AUDIT/PUBLISHING_CHECKLIST/AGENTS.md 已按 v0.12.3 更新；无本机绝对路径/用户名/邮箱；真实样例名保留说明性文字并附“不随包分发/版权归原作者”。
+- **结论**：维持 **可开源发布（低残余风险）**；无新增合规义务。
 
----
+### 13.2 交付校验（打包后填写）
 
-## 14. 主确认执行（删除 tag/Release、仓库更新）与营销 README 重写（2026-12-19 22:00 +08:00）
-
-### 14.1 主确认与 tag/Release 执行结果
-
-- 主答复（2026-12-19 21:57）：
-  1. 既有 tag/Release → **“删除 v0.12.1 + v0.12.2 的 tag/Release”**；
-  2. Release 包更新 → **“暂不更新 Release，仅保留仓库更新”**。
-- 已按确认执行：`gh release delete v0.12.1 --repo VRChatCN-Kipfel/RealTimeMaskPainter --yes --cleanup-tag`；`gh release delete v0.12.2 … --yes --cleanup-tag`；本地 `git tag -d v0.12.1 v0.12.2`；`git push origin :refs/tags/v0.12.1 :refs/tags/v0.12.2`（输出 `[deleted]`）；`git fetch --prune --tags`。
-- 执行后验证：`gh release list` = 空；`repos/.../releases` = 0 条；`repos/.../tags` = `[]`；`git ls-remote --tags origin` = 空；本地 `git tag -l` = 空。
-- **当前仓库无 tag、无 Release**；`main` 为文档提交链（`e49cecd` v0.12.1 → `b49718d` v0.12.2 → `87cb5d6` 授权规则 → 本次 README 提交）；仓库内容仍为完整 v0.12.2 代码 + 最新文档/AGENTS。
-- **本地产物**：`dist/RealTimeMaskPainter_v0.12.2*` 与 `dist/SHA256SUMS.txt` 保留在作者工作区，**未发布**；其文档为旧版（旧 README、不含 `USER_GUIDE.md`/`docs/assets/`；与仓库最新文档不同），仅作本地历史包，不作为 GitHub Release。
-- **后续发布**：重新打 tag / 发布 Release / 更新附件必须再次取得主确认；未确认前不创建任何 tag/Release。
-
-### 14.2 营销性 README 重写（主追加要求）
-
-- 新 `README.md`：营销落地页式——顶部自绘 `banner.svg`、状态徽章（license/Unity/platform/Editor-only/零运行时依赖/版本）、一句话定位、痛点与价值（“像在 PS 里画蒙版，像在 Unity 里看结果”）、核心能力表（图层/PSD/图片/变换/钢笔/GPU/撤销/保存/HUD/质量）、3 张界面截图、3 步开始、快捷键、质量与验证（含“不吹不黑”限制）、适合谁、技术一览、贡献/仓库规范、许可与致谢、English short。
-- 原 README 的完整使用/格式/限制/合规说明**完整保留**为 `USER_GUIDE.md`（标题改为“详细使用指南”，顶部加 README/AGENTS/CHANGELOG 指引）；README 中的详细操作链接指向 `USER_GUIDE.md`。
-- 安装说明以**源码安装**（克隆/下载 ZIP → 复制 `Editor/` 到 `Assets/Editor/RealTimeMaskPainter/`）为准；不提供失效的 Release 链接；如后续主确认发布 Release，再补充链接（当前无 Release）。
-- 新增文档素材（全部本项目自绘/自制，MIT，无用户/第三方素材）：
-  - `docs/assets/banner.svg`（6,124 B；手写 SVG：渐变/文字/装饰层叠；无外链图片/字体/Logo）；
-  - `docs/assets/transform-preview.png`（v0.12.1 窗口实拍，自绘橙条纹/紫圆环/青条纹；413,381 B；SHA-256 `9BD11426…`）；
-  - `docs/assets/image-layer.png`（自绘渐变/条纹；461,973 B；SHA-256 `A87A3D25…`）；
-  - `docs/assets/pen-curve.png`（自绘贝塞尔曲线；310,622 B；SHA-256 `0E7601D9…`）；
-  - `docs/assets/README.md`（来源/权利/SHA/替换规则）。
-- 素材权利与隐私核验（逐张目视 + 文件检查）：3 张截图均显示 `贴图 (0)`、无用户工程贴图/第三方美术、无本机路径/用户名/主机名/真实样例名；PNG 仅含 `IHDR/sRGB/gAMA/pHYs/IDAT/IEND`，**无 tEXt/iTXt/zTXt/eXIf**；原始 PNG 扫描无本机盘符路径、本机用户名/主机名前缀、个人工程文件名、内部工作区名等字符串；`banner.svg` 仅含 SVG 命名空间声明，无外链图片/字体/超链接。
-- 配置/规范同步：`.gitignore` 在 `*.png` 之后仅放行 `!docs/assets/*.png`；`AGENTS.md` 结构加入 `README.md`/`USER_GUIDE.md`/`docs/assets/`，§5 明确“仅自绘/自制、逐张核验的素材可公开（当前 docs/assets）”；`PUBLISHING_CHECKLIST.md` 结构与检查项同步；本审核 §14 记录。
-- 本轮无代码/功能/依赖变更；无新增第三方代码/素材；未创建/移动 tag/Release；未重建/上传 Release zip；未改动 `dist/` 本地产物（保持旧文档版历史包）。
-
-### 14.3 验证
-
-- 相对链接检查：README 48 个链接、USER_GUIDE 19 个链接均有效（`local_bad=[]`）；`docs/assets/README.md` 无外链；`.gitignore` 仅放行 `docs/assets/*.png`（3 张 PNG 均被显式放行，banner.svg/docs README 未忽略）。
-- 图片/素材检查：3 张 PNG 仅含 `IHDR/sRGB/gAMA/pHYs/IDAT/IEND`，无 tEXt/iTXt/zTXt/eXIf；原始 PNG/SVG 字符串扫描无本机路径/用户名/真实样例等；`banner.svg`（6,124 B）仅含 SVG xmlns，无外链资源。
-- 敏感扫描（全仓库含 `docs/assets/`）：真实敏感命中 **0**（仅良性样例名/内部相对路径）；无代码/功能/依赖/新第三方素材；无 tag/Release 变更。
-- 提交后核对：author/committer=`TsumireNyaOfficial`；`git push` 后 `git status -sb`=`## main...origin/main`、behind/ahead=0、open issue/PR=0、无 tag/Release、工作区干净；提交信息 `docs: marketing README rewrite (USER_GUIDE + self-made assets)`。
-- 本轮结束后仓库状态：main 含 v0.12.2 全部代码 + 最新 README/USER_GUIDE/AGENTS/docs/assets；**无 tag、无 Release、无已发布包**（按主确认）；后续发布需主确认。
-
----
-
-## 15. 多语言 README（English / 日本語）与互跳转（2026-12-19 23:30 +08:00）
-
-- **内容**：按主追加要求，新增 `README_EN.md` 与 `README_JP.md`（完整营销版 README，与 `README.md` 同结构：banner、徽章、为什么、核心能力表、3 张截图、3 步开始、快捷键、质量/验证与“不吹不黑”限制、适合谁、技术一览、贡献/仓库规范、许可与致谢；各语言按其自然表达重写，非机械逐字翻译）。
-- **互跳转入口**：`README.md`、`README_EN.md`、`README_JP.md` 顶部 H1 下与页面底部均有语言切换（简体中文 ↔ English ↔ 日本語）；`USER_GUIDE.md` 顶部加入三语主页链接；`docs/assets/README.md` 注明三语共用素材。全部使用相对路径（`README.md`/`README_EN.md`/`README_JP.md`），不依赖外链即可互跳。
-- **页内锚点修正**：`README.md` 原 `[已知限制](#-已知限制与边界)` 指向不存在的标题锚点；在“未验证 / 有边界”前加入 `<a id="limitations"></a>`，三语 README 统一使用 `#limitations`，链接有效。
-- **内容一致性**：三语版本均覆盖 v0.12.2、相同功能/验证数字（23+6 自检、7 实 PSD 样例 mean 0.00–1.10/255、GPU max≤1、22–138× 等）、相同限制与许可/商标/社区声明、相同安装方式（源码安装；无失效 Release 链接）、相同贡献规则（每轮验证 git 变更+远端状态；提交可按需；打 tag/Release 需主确认）。English/Japanese README 说明 `USER_GUIDE.md` 及编辑器 UI 当前为中文，菜单路径保留中文原文并附译文。
-- **素材**：复用 `docs/assets/banner.svg` 与 3 张自绘合成测试图（无新增图片/SVG、无第三方/用户素材、无真实样例/本机路径）；仅修改 README/文档，无代码/依赖/功能变更。
-- **规范同步**：`AGENTS.md` 结构加入 `README_EN.md`/`README_JP.md` 并在 §4.5 要求三语互跳与内容同步；`PUBLISHING_CHECKLIST.md` 结构 + 检查项同步；`docs/assets/README.md`/`USER_GUIDE.md` 更新。
-- **验证（提交推送后）**：本地相对链接/显式锚点/三语互跳检查全部通过；全仓库（含三语 README）敏感扫描真实命中 **0**；无 tag/Release 变更（当前仍为空，按主确认）；提交 author/committer=`TsumireNyaOfficial`；`git status -sb`=`## main...origin/main`、behind/ahead=0、open issue/PR=0、工作区干净；仓库仍 public/main/MIT。
-- **待主确认**：发布含三语 README 的 Release / 新 tag 仍需仓库主人确认（当前无 Release）；`v0.12.2` 代码未变。
+- **unitypackage**：`RealTimeMaskPainter_v0.12.3.unitypackage` — **296,887 bytes**；SHA-256 `6DF2501B816DF23F8E41592972622525C47168F2E6622C761824C981F2E77ED1`；解包检查：**48 个 pathname 条目 = 45 文件 + 3 目录**（43 代码 + `LICENSE.md` + `THIRD_PARTY_NOTICES.md`）；无 `.psd/.png/.dll/.py/样例/截图`；45 个 asset 与 dist `Editor/` 源文件 SHA-256 逐一一致（0 mismatch），源码与 dist `Editor/` 0 差异。
+- **公开 zip**：`RealTimeMaskPainter_v0.12.3.zip` — **58 条目**：`Editor/`（45 文件，无 `.meta`）+ 公开文档 11 个（README/CHANGELOG/VALIDATION_REPORT/OPTIMIZATION_ROUNDS/PSD_CODEC_REPORT/THIRD_PARTY_NOTICES/NOTICE/LICENSE/LICENSE_AUDIT/PUBLISHING_CHECKLIST/AGENTS.md）+ `.gitignore` + `RealTimeMaskPainter_v0.12.3.unitypackage`；**不含**截图/归档/内部证据清单/真实样例/参考源码/SHA256SUMS/`.meta`；zip 大小与 SHA-256 记录在 `<delivery-root>/SHA256SUMS.txt`（本审核文件位于 zip 内，不内嵌 zip 自身哈希）。
+- **公开 dist 目录**：`RealTimeMaskPainter_v0.12.3/`（`Editor/` 45 文件 + `.meta`、11 个公开文档、许可、`.gitignore`、`SHA256SUMS.txt`）；不含截图/内部证据/样例/unitypackage（包在 dist 根目录）。
+- **清理与用户数据**：`Assets/Editor/MaskPainterDev/`（全部 v0.12.3 探针/演示菜单）、`Assets/MaskPainter/Masks`（旧自检空目录）、测试产生的 autosave、临时打包脚本 `MaskPainterPackageTmp.cs`（含 `.meta`）、探针临时 `EditorPrefs` 已清理；用户原有 `MaskPainterProjects/`（`autosave_e1d63fe39731_1_tuned_195219.mpmask` 724,798 B：底图 `1_tuned_195219` + 空白图层 3；`autosave_b1faca977c20_1_tuned_195219.mpmask` 724,798 B；`autosave_9079566dd8f2_1.mpmask` 828,101 B 及其 `.bak`）已从测试前备份整体恢复并逐文件哈希一致；`Assets/MaskPainter/Images/白纸上的彩绘猫耳少女 doodle 拷贝.jpg` 未动；重新编译/刷新 0 error；生产自检两套重跑 PASS 后清除残留；控制台 0 error；场景未保存（标题无 `*`）；插件窗口与设置窗已关闭；用户 PSD 未动；`Editor/Psd` 11 文件哈希与 v0.12.0 冻结一致。

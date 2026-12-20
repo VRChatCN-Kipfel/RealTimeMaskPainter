@@ -17,7 +17,7 @@
 ![Platform](https://img.shields.io/badge/platform-Windows%2010%20x64-0ea5e9.svg)
 ![Editor-only](https://img.shields.io/badge/Editor--only-yes-8b5cf6.svg)
 ![Runtime deps](https://img.shields.io/badge/runtime%20deps-0-ffb86b.svg)
-![Version](https://img.shields.io/badge/version-v0.12.2-7c5cff.svg)
+![Version](https://img.shields.io/badge/version-v0.12.3-7c5cff.svg)
 ![GitHub](https://img.shields.io/badge/GitHub-VRChatCN--Kipfel%2FRealTimeMaskPainter-181717.svg?logo=github&logoColor=white)
 
 **[詳細ユーザーガイド（中国語）](USER_GUIDE.md) · [変更履歴](CHANGELOG.md) · [検証レポート](VALIDATION_REPORT.md) · [PSD 連携レポート](PSD_CODEC_REPORT.md) · [リポジトリ規約](AGENTS.md) · [ライセンス監査](LICENSE_AUDIT.md)**
@@ -34,6 +34,7 @@
 RealTimeMaskPainter は、このループを Unity エディターの中に移します：
 
 - 🎯 **描いたものがそのまま見える**：プラグインのキャンバスで描くと、シーンモデル（Scene ビュー）がリアルタイムに描画されます。`元画像 + カラーオーバーレイ / 白黒マスクのみ / 元画像 + 半透明オーバーレイ` に対応し、元のマテリアル/テクスチャは変更しません。
+- 🖼️ **テクスチャを選ぶ = 既定のベースレイヤー**：左の「テクスチャ」一覧で選択すると、レイヤーパネルに既定のベースレイヤーとして表示されます（サムネイル=テクスチャ、名前=テクスチャ名）。そのまま描画・消去・塗りつぶし・変形・Undo が可能。旧プロジェクトは自動移行され、独立したベース画像は重ね合わせなくなりました。
 - 🧱 **単一レイヤーのマスクツールではない**：Photoshop ライクなレイヤー、グループ、不透明度、26 種のブレンドモード、**キャンバス外ピクセルを切り取らず保持**、さらに複数レイヤー/グループの一括自由変形。
 - 🔄 **PSD 双方向連携**：純 C# のコーデック（実行時に Photoshop を呼び出しません）。グループ/非表示レイヤー/クリッピング/調整レイヤー/効果/テキストキャッシュ/スマートオブジェクトキャッシュ/マスクを読み込み、ピクセルレイヤー + グループ + 非表示レイヤー + 合成画像 + ベースレイヤーマーカーを書き出し、再読み込みで検証。
 - ⚡ **2K/4K テクスチャ向け設計**：GPU 合成（GPU 優先 / 自動 / CPU 優先、自動フォールバック）と CPU 参照実装を併用。2048² の多レイヤー合成が秒単位からミリ秒単位へ。
@@ -132,7 +133,7 @@ git clone https://github.com/VRChatCN-Kipfel/RealTimeMaskPainter.git
 | 項目 | 結果 |
 |---|---|
 | 本番セルフテスト | 旧 `自检（不改材质）` **23 項目 PASS**、`自检 v0.12（PSD/GPU/HUD/混合）` **6/6 PASS** |
-| バージョン回帰 | v0.12.2：`V0122PerfProbe` / `V0122VerifyProbe` / `V0122Pen2Probe` / `V0122BreakProbe` PASS + 実マウスでの高速ドラッグ/アンカードラッグ/区間ドラッグ/一致点/テクスチャ切替検証（プローブは納品前に削除） |
+| バージョン回帰 | v0.12.3：`V0123Probe` **20/20 PASS**（選択テクスチャ/画像=既定の編集可能ベースレイヤー、合成でベース二重なし GPU/CPU max=0、ベースレイヤーへの描画+Undo、保存/読み込み、キャッシュ、リアルタイム GPU==CPU、旧 v0.12.2/v0.12.1 移行、画像新規/置換、PSD 書き出し）+ 実マウスでの移行/描画/Alt+Z。v0.12.2：`V0122PerfProbe` / `V0122VerifyProbe` / `V0122Pen2Probe` / `V0122BreakProbe` PASS + 実マウスでの高速ドラッグ/アンカードラッグ/区間ドラッグ/一致点/テクスチャ切替検証（プローブは納品前に削除） |
 | PSD サンプル | 実サンプル 7 件（4096²、124 レイヤー、調整 54、グループ 19 を含む）：再合成 vs PSD 合成画像 **mean 0.00〜1.10 / 255**、書き出し→再読み込み changedPixels=0。PS 2023（24.5.0）での開いて検証、PS 生成の調整レイヤー治具も検証（全効果の個別 PS 検証ではない。制限参照） |
 | GPU vs CPU | キャンバスプレビュー / 可視合成 / カラー・グレースケール書き出し / 変形リサンプル **max ≤ 1**。20 種ブレンドの負荷テスト max ≤ 3。1〜8 レイヤーで 22〜138 倍高速（RX 6900 XT / D3D11） |
 | 実入力 | 実マウスでの描画/Undo、実 `Ctrl+S` / `Ctrl+Alt+S` / `Ctrl+Shift+S` / `Alt+Z`、シーン保存ロックの実検証、PSD インポート確認/設定/書き出しダイアログの撮影 |
@@ -166,7 +167,7 @@ git clone https://github.com/VRChatCN-Kipfel/RealTimeMaskPainter.git
 - **`Editor/Psd/`**：独自の純 C# PSD リーダー/ライター/ラスタライザー/調整/効果（約 7.1k 行、サードパーティのランタイム依存なし）。
 - **GPU**：`MaskGpuCompositor` + `Hidden/MaskPainterCompose`（4 パス：BASE/LAYER/COPY/TRANSFORM。`ARGBHalf` 中間 RT + 1 回の量子化。レイヤーテクスチャは `(id, version, ref, bounds)` でキャッシュ。2 GB を超えるテクスチャ予算では CPU にフォールバック）。
 - **HUD**：`HardwareSampler`（Windows PDH の `\GPU Engine(*)\Utilization Percentage` から 3D + High Priority 3D、`\GPU Adapter Memory(*)\Dedicated Usage`、`K32GetProcessMemoryInfo`、DXGI のアダプター名。バックグラウンドスレッド + 25 ms タイムアウト + キャッシュ。ネットワーク/外部プロセスなし）。
-- **検証**：本番セルフテスト 2 系統。開発用プローブ 9 種（Core/Project/Image/Undo/Flow/GPU/PSD/PSD-Ext/Dialog）と v0.12.1/v0.12.2 の回帰プローブ（納品前に削除）。PS 2023 はテスト治具/開いての確認のみに使用し、実行時には呼び出しません。
+- **検証**：本番セルフテスト 2 系統。開発用プローブ 9 種（Core/Project/Image/Undo/Flow/GPU/PSD/PSD-Ext/Dialog）と v0.12.1/v0.12.2/v0.12.3 の回帰プローブ（納品前に削除）。PS 2023 はテスト治具/開いての確認のみに使用し、実行時には呼び出しません。
 - **ドキュメント**：[README.md](README.md)（中国語）· [README_EN.md](README_EN.md)（英語）· [USER_GUIDE.md](USER_GUIDE.md)（詳細ガイド、中国語）· [VALIDATION_REPORT.md](VALIDATION_REPORT.md) · [PSD_CODEC_REPORT.md](PSD_CODEC_REPORT.md) · [OPTIMIZATION_ROUNDS.md](OPTIMIZATION_ROUNDS.md) · [CHANGELOG.md](CHANGELOG.md) · [LICENSE_AUDIT.md](LICENSE_AUDIT.md) · [PUBLISHING_CHECKLIST.md](PUBLISHING_CHECKLIST.md) · [AGENTS.md](AGENTS.md) · [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) · [NOTICE](NOTICE) · [LICENSE](LICENSE)。
 
 ---

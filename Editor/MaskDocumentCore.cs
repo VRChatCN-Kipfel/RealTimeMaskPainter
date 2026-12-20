@@ -134,7 +134,9 @@ namespace Yuwanovo.MaskPainter
 
         private bool TryGetBasePixel(int cx, int cy, out Color32 c)
         {
-            if (_basePixels == null || _basePixels.Length != _maskW * _maskH || cx < 0 || cy < 0 || cx >= _maskW || cy >= _maskH)
+            // v0.12.3：底图已作为默认图层内容（_baseIsLayer）时，不再有独立底图参与合成；
+            // 原图参考请用 TryGetReferencePixel / ReferenceCanvasPixels。
+            if (_baseIsLayer || _basePixels == null || _basePixels.Length != _maskW * _maskH || cx < 0 || cy < 0 || cx >= _maskW || cy >= _maskH)
             {
                 c = new Color32(0, 0, 0, 0);
                 return false;

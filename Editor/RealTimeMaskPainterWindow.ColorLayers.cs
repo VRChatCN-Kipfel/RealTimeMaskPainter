@@ -32,6 +32,8 @@ namespace Yuwanovo.MaskPainter
             public List<MaskLayerNode> children;
             public Texture2D thumbnail;
             public bool thumbnailDirty = true;
+            // v0.12.3：默认底图层（所选贴图/图片作为图层内容，可直接画/擦/变换）；不作为独立底图合成。
+            public bool isBaseLayer;
         }
 
         private readonly List<MaskLayerNode> _layerRoots = new List<MaskLayerNode>();
@@ -59,6 +61,7 @@ namespace Yuwanovo.MaskPainter
             public bool dirty;
             public string lastSavedPath;
             public float layerScroll;
+            public bool baseIsLayer;
         }
 
         private const int MaxCachedDocuments = 6;
@@ -499,7 +502,8 @@ namespace Yuwanovo.MaskPainter
                 nextGradientNumber = _nextGradientNumber,
                 dirty = _dirty,
                 lastSavedPath = _lastSavedPath,
-                layerScroll = _layerScroll
+                layerScroll = _layerScroll,
+                baseIsLayer = _baseIsLayer
             };
             _documentCacheOrder.Add(_targetTexture);
             while (_documentCacheOrder.Count > MaxCachedDocuments)
@@ -555,6 +559,8 @@ namespace Yuwanovo.MaskPainter
             _dirty = doc.dirty;
             _lastSavedPath = doc.lastSavedPath ?? string.Empty;
             _layerScroll = doc.layerScroll;
+            _baseIsLayer = doc.baseIsLayer;
+            _baseSource = _targetTexture != null ? BaseSourceKind.TargetTexture : BaseSourceKind.None;
             ClearLayerDragState();
             _layerRows.Clear();
             ResetSelectionAndPen();
@@ -1067,7 +1073,7 @@ namespace Yuwanovo.MaskPainter
             {
                 Color32[] gpu;
                 bool includeBase = mode == 0 || mode == 1;
-                float gpuScale = mode == 1 ? opacity : 1f;
+                float gpuScale = (mode == 1 && !_baseIsLayer) ? opacity : 1f;
                 if (TryComposeVisibleGpu(minX, minY, bw, bh, tw, th, includeBase, gpuScale, out gpu, transforming))
                 {
                     for (int py = 0; py < th; py++)
@@ -1141,7 +1147,7 @@ namespace Yuwanovo.MaskPainter
                 byte b = (byte)Mathf.RoundToInt(Mathf.Clamp01(pb + bg * inv) * 255f);
                 return new Color32(r, g, b, 255);
             }
-            float scale = mode == 1 ? opacity : 1f;
+            float scale = (mode == 1 && !_baseIsLayer) ? opacity : 1f;
             if (inCanvas) CompositeOverBaseAt(visible, cx, cy, baseC, out pr, out pg, out pb, out pa, scale);
             else CompositeLayersAt(visible, cx, cy, out pr, out pg, out pb, out pa, scale);
             byte rr, gg, bb, aa;

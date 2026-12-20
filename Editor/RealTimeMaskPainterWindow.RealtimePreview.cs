@@ -181,8 +181,9 @@ namespace Yuwanovo.MaskPainter
             if (GpuPreferFor(visible.Count, pw, ph))
             {
                 Color32[] gpu;
-                bool includeBase = mode != 1;
-                float gpuScale = mode == 2 ? overlayOpacity : 1f;
+                // v0.12.3：底图作为默认图层内容时，不再叠独立底图；“半透明叠加”模式也按图层原样显示，避免整图变暗。
+                bool includeBase = mode != 1 && !_baseIsLayer;
+                float gpuScale = mode == 2 ? (_baseIsLayer ? 1f : overlayOpacity) : 1f;
                 if (TryComposeVisibleGpu(0, 0, _maskW, _maskH, pw, ph, includeBase, gpuScale, out gpu, _transformActive))
                 {
                     for (int py = 0; py < ph; py++)
@@ -222,7 +223,7 @@ namespace Yuwanovo.MaskPainter
         /// <summary>单个实时预览像素的 CPU 合成（全量/增量共用；与 GPU 实时预览同公式）。</summary>
         private Color32 ComputeRealtimePixelCpu(int sx, int sy, List<MaskLayerNode> visible, int mode, float overlayOpacity)
         {
-            Color32 baseC = _basePixels[sy * _maskW + sx];
+            Color32 baseC = _baseIsLayer ? new Color32(0, 0, 0, 0) : _basePixels[sy * _maskW + sx];
             float pr, pg, pb, pa;
             if (mode == 1)
             {
@@ -231,7 +232,7 @@ namespace Yuwanovo.MaskPainter
                 byte gy = (byte)Mathf.RoundToInt(gray * 255f);
                 return new Color32(gy, gy, gy, 255);
             }
-            float layerScale = mode == 2 ? overlayOpacity : 1f;
+            float layerScale = mode == 2 ? (_baseIsLayer ? 1f : overlayOpacity) : 1f;
             CompositeOverBaseAt(visible, sx, sy, baseC, out pr, out pg, out pb, out pa, layerScale);
             byte r, g, b, a;
             MaskBlend.ToStraightBytes(pr, pg, pb, pa, out r, out g, out b, out a);
@@ -634,7 +635,7 @@ namespace Yuwanovo.MaskPainter
                 EditorGUILayout.LabelField("未找到引用当前贴图的场景材质；贴图可能只用于预制体或未加载场景。", EditorStyles.wordWrappedMiniLabel);
             }
             EditorGUILayout.LabelField("在 Scene 视图查看实时效果；预览贴图长边 ≤" + RealtimePreviewMaxDim + "。保存场景/切图/进入播放/关闭窗口时自动恢复原材质。", EditorStyles.wordWrappedMiniLabel);
-            EditorGUILayout.LabelField("彩色叠加：图层按 source-over 叠到原图 RGBA 并更新 alpha；黑白：不透明灰度（黑=未绘制）；半透明：按左侧叠加比例。", EditorStyles.wordWrappedMiniLabel);
+            EditorGUILayout.LabelField("彩色叠加：图层按 source-over 合成并更新 alpha（默认底图层=所选贴图时，原图就在图层中）；黑白：不透明灰度（含底图层内容）；半透明：按左侧叠加比例。", EditorStyles.wordWrappedMiniLabel);
             using (new EditorGUILayout.HorizontalScope())
             {
                 if (GUILayout.Button(new GUIContent("重新匹配材质并刷新", "场景里新增/更换了使用该贴图的模型后，点此重新检测并应用"), GUILayout.Height(22f)))

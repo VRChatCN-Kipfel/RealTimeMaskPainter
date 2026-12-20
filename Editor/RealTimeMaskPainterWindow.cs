@@ -7,7 +7,7 @@ using UnityEngine.SceneManagement;
 namespace Yuwanovo.MaskPainter
 {
     /// <summary>
-    /// 实时蒙版绘制 v0.12.2（快速滑动画笔连续插值+增量预览、PS 式图层/画布外像素、PSD 互通、多图层变换实时预览、图片作选中层底图、钢笔锚点拉手柄/拖段调曲线、撤销预算、自动保存、GPU 合成、HUD）
+    /// 实时蒙版绘制 v0.12.3（所选贴图/图片=默认底图层可编辑、快速滑动画笔连续插值+增量预览、PS 式图层/画布外像素、PSD 互通、多图层变换实时预览、图片作选中层底图、钢笔锚点拉手柄/拖段调曲线、撤销预算、自动保存、GPU 合成、HUD）
     /// 布局：左侧窄栏（扫描当前场景贴图 + 画笔 + 保存），右侧大画布（原图上实时画黑白蒙版）。
     /// - 贴图从"当前场景里被材质引用的 Texture2D"扫描列表里选
     /// - 黑白蒙版：RGB=黑白值，Alpha=绘制覆盖度（仅预览用，保存时输出不透明 PNG）
@@ -642,20 +642,13 @@ namespace Yuwanovo.MaskPainter
         {
             if (texture == _targetTexture)
             {
-                // v0.12.2：再次选择当前贴图时，若底图已被“设为底图/载入工程/PSD”替换为其它图片，
-                // 或底图缓存与所选贴图不一致，则以所选贴图重新作为底图（保留图层/编辑内容）。
-                if (texture != null)
+                // v0.12.3：再次选择当前贴图时，确保“默认底图层”= 所选贴图（旧工程/旧缓存自动迁移；已有底图层不覆盖用户编辑）。
+                if (texture != null && _maskW > 0 && _maskH > 0 && HasValidMaskData())
                 {
-                    bool changedBase = _baseSource != BaseSourceKind.TargetTexture;
-                    bool staleBase = _basePixels == null || _basePixels.Length != _maskW * _maskH || _basePixelsFor != texture;
-                    if (changedBase || staleBase)
+                    bool changed = EnsureSelectedTextureAsDefaultLayer(texture);
+                    if (changed)
                     {
-                        _baseSource = BaseSourceKind.TargetTexture;
-                        InvalidateBasePixels();
-                        UpdateMaskPreview();
-                        ApplyRealtimePreviewIfNeeded();
-                        if (changedBase) _dirty = true;
-                        SetStatus("已以所选贴图作为底图：" + GetAssetDisplayPath(texture) + "（原有图层保留）。", MessageType.Info);
+                        SetStatus("已把所选贴图作为默认底图层：" + GetAssetDisplayPath(texture) + "（图层 " + CountLeafLayers() + "，当前：" + ShortenName(_activeLayer.name, 14) + "）。", MessageType.Info);
                         Repaint();
                     }
                 }
@@ -669,8 +662,10 @@ namespace Yuwanovo.MaskPainter
             RestoreRealtimePreview(false);
             CacheCurrentDocument();
             _targetTexture = texture;
-            // 选贴图即以其为底图（后续缓存恢复/新建文档都从 _targetTexture 读取底图像素）。
+            // v0.12.3：选贴图 = 以所选贴图为默认底图层（内容层）；此标志在恢复/新建后由 EnsureSelectedTextureAsDefaultLayer 置位。
             _baseSource = BaseSourceKind.TargetTexture;
+            _baseIsLayer = false;
+            InvalidateBasePixels();
             _loadMaskSource = null;
             ResetFileSaveState();
             _zoom = 1f;
@@ -696,13 +691,28 @@ namespace Yuwanovo.MaskPainter
                 _docName = string.IsNullOrEmpty(_targetTexture.name) ? "场景贴图" : _targetTexture.name;
                 _docKey = "tex:" + _targetTexture.GetInstanceID();
                 BuildUvWireframe(_targetTexture);
-                // v0.12.2：选贴图必以其为底图（强制重读，避免恢复缓存/历史底图残留）。
-                ForceBaseFromSelectedTexture();
+                // 参考底图按当前贴图重建（仅作吸管/魔棒/快速选择参考，不参与合成）。
+                if (_basePixels == null || _basePixels.Length != _maskW * _maskH || _basePixelsFor != _targetTexture)
+                {
+                    InvalidateBasePixels();
+                    EnsureBasePixels();
+                }
+                bool wasBaseLayer = _baseIsLayer && FindBaseLayer() != null;
+                if (!wasBaseLayer)
+                {
+                    _baseIsLayer = false;
+                    EnsureSelectedTextureAsDefaultLayer(_targetTexture);
+                }
+                else
+                {
+                    UpdateMaskPreview();
+                }
                 ApplyRealtimePreviewIfNeeded();
-                string restored = "已恢复该贴图的图层文档：" + GetAssetDisplayPath(_targetTexture) + "（图层 " + CountLeafLayers() + "，当前：" + ShortenName(_activeLayer.name, 14) + "）。";
+                string restored = "已恢复该贴图的图层文档：" + GetAssetDisplayPath(_targetTexture) + "（图层 " + CountLeafLayers() + "，当前：" + ShortenName(_activeLayer.name, 14) + "；默认底图层=所选贴图，可直接编辑）。";
                 if (_uvWireframe == null) restored += "（未找到 UV 线框）";
                 restored += RealtimePreviewSummary();
                 SetStatus(restored, MessageType.Info);
+                Repaint();
                 return;
             }
             CreateMask(w, h);
@@ -710,12 +720,13 @@ namespace Yuwanovo.MaskPainter
             _docName = string.IsNullOrEmpty(_targetTexture.name) ? "场景贴图" : _targetTexture.name;
             _docKey = "tex:" + _targetTexture.GetInstanceID();
             BuildUvWireframe(_targetTexture);
-            ForceBaseFromSelectedTexture();
+            EnsureSelectedTextureAsDefaultLayer(_targetTexture);
+            _dirty = false; // 新贴图文档：默认图层由所选贴图生成，不算未保存更改
             ApplyRealtimePreviewIfNeeded();
-            string msg = "已载入原始贴图：" + GetAssetDisplayPath(_targetTexture) + "；新建空白图层文档 " + w + "×" + h + "（图层 1，默认前景黑）。";
+            string msg = "已载入贴图：" + GetAssetDisplayPath(_targetTexture) + "；默认底图层「" + _activeLayer.name + "」= 所选贴图，可直接画/擦/变换（" + w + "×" + h + "；其它图层可叠加其上）。";
             if (_targetTexture.width > MaxMaskSize || _targetTexture.height > MaxMaskSize)
             {
-                msg += "（贴图超过 " + MaxMaskSize + "，蒙版按上限处理）";
+                msg += "（贴图超过 " + MaxMaskSize + "，按上限处理）";
             }
             if (_uvWireframe == null)
             {
@@ -723,18 +734,6 @@ namespace Yuwanovo.MaskPainter
             }
             msg += RealtimePreviewSummary();
             SetStatus(msg, MessageType.Info);
-        }
-
-        /// <summary>v0.12.2：以当前所选贴图强制重建底图（清理旧底图缓存/导入底图），并刷新画布与实时预览。</summary>
-        private void ForceBaseFromSelectedTexture()
-        {
-            if (_targetTexture == null) return;
-            _baseSource = BaseSourceKind.TargetTexture;
-            InvalidateBasePixels();
-            EnsureBasePixels();
-            UpdateMaskPreview();
-            ApplyRealtimePreviewIfNeeded();
-            Repaint();
         }
 
         private void LoadMaskCopy(Texture2D source)
@@ -774,6 +773,7 @@ namespace Yuwanovo.MaskPainter
             ResetSelectionAndPen();
             InvalidateBasePixels();
             _baseSource = _targetTexture != null ? BaseSourceKind.TargetTexture : BaseSourceKind.None;
+            _baseIsLayer = false;
             InvalidatePreviewBBox();
             _maskW = Mathf.Clamp(width, 1, MaxMaskSize);
             _maskH = Mathf.Clamp(height, 1, MaxMaskSize);
@@ -808,6 +808,7 @@ namespace Yuwanovo.MaskPainter
             _maskH = 0;
             _targetTexture = null;
             _baseSource = BaseSourceKind.None;
+            _baseIsLayer = false;
             _docName = "";
             _docKey = "";
             InvalidatePreviewBBox();
@@ -1053,9 +1054,9 @@ namespace Yuwanovo.MaskPainter
             DrawSectionHeader("图片 / PSD（拖入或添加）");
             using (new EditorGUILayout.HorizontalScope())
             {
-                if (GUILayout.Button(new GUIContent("添加图片…", "PNG/JPG/TGA/BMP：已有文档且选中像素图层→图片作为该图层底图并进入自由变换（其他图层不动；原内容保留在上层）；空文档→以图片为底图新建工程"), GUILayout.Height(22f)))
+                if (GUILayout.Button(new GUIContent("添加图片…", "PNG/JPG/TGA/BMP：已有文档且选中像素图层→图片作为该图层底图并进入自由变换（其他图层不动；原内容保留在上层）；空文档→图片作为默认底图层新建工程（可编辑）"), GUILayout.Height(22f)))
                     AddImageDialog(false);
-                if (GUILayout.Button(new GUIContent("设为底图…", "用任意图片作底图：新建工程（推荐）或替换当前底图并调整画布"), GUILayout.Height(22f)))
+                if (GUILayout.Button(new GUIContent("设为底图…", "用任意图片作底图：新建工程（推荐）或替换当前默认底图层并调整画布（图片作为可编辑底图层；其它图层保留）"), GUILayout.Height(22f)))
                     AddImageDialog(true);
             }
             using (new EditorGUILayout.HorizontalScope())
@@ -1063,7 +1064,7 @@ namespace Yuwanovo.MaskPainter
                 if (GUILayout.Button(new GUIContent("添加 PSD…", "分层导入：保留组/层名/顺序/显隐；文字/形状/智能对象用缓存像素栅格化；调整/效果烘焙；导入前提示强制栅格化"), GUILayout.Height(22f)))
                     AddPsdDialog();
             }
-            EditorGUILayout.LabelField("可直接把图片/PSD 拖入窗口（资源管理器或 Unity Project）；图片→当前选中图层的底图（其他层不动，可自由变换），空文档→新工程；PSD→分层导入；文件按内容哈希去重；外部拖入无效时请用按钮（并检查 Unity 是否以管理员身份运行）。", EditorStyles.wordWrappedMiniLabel);
+            EditorGUILayout.LabelField("可直接把图片/PSD 拖入窗口（资源管理器或 Unity Project）；图片→当前选中图层的底图（其他层不动，可自由变换），空文档→默认底图层新工程；点贴图列表→所选贴图作为默认底图层（可编辑）；PSD→分层导入；文件按内容哈希去重；外部拖入无效时请用按钮（并检查 Unity 是否以管理员身份运行）。", EditorStyles.wordWrappedMiniLabel);
 
             DrawSectionHeader("载入已有蒙版 / 图片");
             _loadMaskSource = (Texture2D)EditorGUILayout.ObjectField(_loadMaskSource, typeof(Texture2D), false);

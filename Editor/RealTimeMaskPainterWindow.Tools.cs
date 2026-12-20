@@ -54,6 +54,9 @@ namespace Yuwanovo.MaskPainter
         private bool _wandAntiAlias = true;
         private Color32[] _basePixels;
         private Texture2D _basePixelsFor;
+        // v0.12.3：底图已作为默认图层内容（所选贴图/图片层）。此时 _basePixels 仅作“原图参考”（吸管/魔棒/快速选择），
+        // 不再作为独立底图参与合成/导出/实时预览；底图内容就是 isBaseLayer 图层。
+        private bool _baseIsLayer;
 
         private byte[] _selection;
         private bool _hasSelection;
@@ -334,11 +337,347 @@ namespace Yuwanovo.MaskPainter
             }
         }
 
+        // ------------------------------------------------------------
+        // v0.12.3：默认底图层（所选贴图/图片作为图层内容）
+        // ------------------------------------------------------------
+
+        private static bool IsPixelArrayTransparent(Color32[] px)
+        {
+            if (px == null) return true;
+            for (int i = 0; i < px.Length; i++) if (px[i].a != 0) return false;
+            return true;
+        }
+
+        /// <summary>查找默认底图层（isBaseLayer 的像素层，最底优先）。</summary>
+        private MaskLayerNode FindBaseLayer()
+        {
+            return FindBaseLayerRecursive(_layerRoots);
+        }
+
+        private static MaskLayerNode FindBaseLayerRecursive(List<MaskLayerNode> nodes)
+        {
+            if (nodes == null) return null;
+            for (int i = nodes.Count - 1; i >= 0; i--)
+            {
+                MaskLayerNode n = nodes[i];
+                if (n == null) continue;
+                if (n.isGroup)
+                {
+                    MaskLayerNode r = FindBaseLayerRecursive(n.children);
+                    if (r != null) return r;
+                }
+                else if (n.isBaseLayer && HasLayerPixels(n))
+                {
+                    return n;
+                }
+            }
+            return null;
+        }
+
+        /// <summary>“原图/底图参考”像素（画布尺寸）：优先默认底图层当前内容，其次独立底图缓存。吸管/魔棒/快速选择使用。</summary>
+        private Color32[] ReferenceCanvasPixels()
+        {
+            if (_maskW <= 0 || _maskH <= 0) return null;
+            MaskLayerNode baseLayer = _baseIsLayer ? FindBaseLayer() : null;
+            if (baseLayer != null && baseLayer.pixels != null)
+            {
+                if (baseLayer.x == 0 && baseLayer.y == 0 && baseLayer.w == _maskW && baseLayer.h == _maskH && baseLayer.pixels.Length == _maskW * _maskH)
+                    return baseLayer.pixels;
+                var canvas = new Color32[_maskW * _maskH];
+                int x0 = Mathf.Max(0, baseLayer.x), y0 = Mathf.Max(0, baseLayer.y);
+                int x1 = Mathf.Min(_maskW, baseLayer.x + baseLayer.w), y1 = Mathf.Min(_maskH, baseLayer.y + baseLayer.h);
+                for (int y = y0; y < y1; y++)
+                {
+                    int ly = y - baseLayer.y;
+                    int row = y * _maskW;
+                    for (int x = x0; x < x1; x++)
+                        canvas[row + x] = baseLayer.pixels[ly * baseLayer.w + (x - baseLayer.x)];
+                }
+                return canvas;
+            }
+            EnsureBasePixels();
+            return _basePixels != null && _basePixels.Length == _maskW * _maskH ? _basePixels : null;
+        }
+
+        private bool TryGetReferencePixel(int cx, int cy, out Color32 c)
+        {
+            c = new Color32(0, 0, 0, 0);
+            if (_maskW <= 0 || _maskH <= 0 || cx < 0 || cy < 0 || cx >= _maskW || cy >= _maskH) return false;
+            MaskLayerNode baseLayer = _baseIsLayer ? FindBaseLayer() : null;
+            if (baseLayer != null && HasLayerPixels(baseLayer) && TryGetLayerPixel(baseLayer, cx, cy, out c)) return true;
+            EnsureBasePixels();
+            if (_basePixels != null && _basePixels.Length == _maskW * _maskH)
+            {
+                c = _basePixels[cy * _maskW + cx];
+                return true;
+            }
+            return false;
+        }
+
+        /// <summary>采样比较底图像素与贴图是否同一图（用于旧工程迁移判定）。</summary>
+        private bool BaseMatchesTexture(Color32[] basePx, Texture2D tex)
+        {
+            if (basePx == null || tex == null || _maskW <= 0 || _maskH <= 0 || basePx.Length != _maskW * _maskH) return false;
+            if (tex.width != _maskW || tex.height != _maskH) return false;
+            var refPx = new Color32[_maskW * _maskH];
+            CopyTexturePixels(tex, refPx, _maskW, _maskH);
+            int samples = 0, diffs = 0;
+            for (int y = 0; y < _maskH; y += 8)
+            {
+                int row = y * _maskW;
+                for (int x = 0; x < _maskW; x += 8)
+                {
+                    Color32 a = basePx[row + x], b = refPx[row + x];
+                    int d = Math.Max(Math.Max(Math.Abs(a.r - b.r), Math.Abs(a.g - b.g)), Math.Max(Math.Abs(a.b - b.b), Math.Abs(a.a - b.a)));
+                    samples++;
+                    if (d > 4) diffs++;
+                }
+            }
+            return samples > 0 && diffs * 100 <= samples * 2;
+        }
+
+        private static bool PixelsMatchSample(Color32[] a, Color32[] b, int w, int h)
+        {
+            if (a == null || b == null || a.Length != w * h || b.Length != w * h) return false;
+            int samples = 0, diffs = 0;
+            for (int y = 0; y < h; y += 8)
+            {
+                int row = y * w;
+                for (int x = 0; x < w; x += 8)
+                {
+                    Color32 p = a[row + x], q = b[row + x];
+                    int d = Math.Max(Math.Max(Math.Abs(p.r - q.r), Math.Abs(p.g - q.g)), Math.Max(Math.Abs(p.b - q.b), Math.Abs(p.a - q.a)));
+                    samples++;
+                    if (d > 4) diffs++;
+                }
+            }
+            return samples > 0 && diffs * 100 <= samples * 2;
+        }
+
+        private MaskLayerNode FindEmptyLayerForBase(MaskLayerNode except = null)
+        {
+            // 1) 当前活动层为空 → 优先复用（用户看到“图层 N”空白层被贴图替换）
+            if (_activeLayer != null && !_activeLayer.isGroup && _activeLayer != except && IsLayerEffectivelyEmpty(_activeLayer) &&
+                !IsBaseContentLayer(_activeLayer)) return _activeLayer;
+            // 2) 顶层空叶（从最底向上）
+            MaskLayerNode r = FindEmptyLeaf(_layerRoots, except, false);
+            if (r != null) return r;
+            // 3) 分组内空叶
+            return FindEmptyLeaf(_layerRoots, except, true);
+        }
+
+        private static MaskLayerNode FindEmptyLeaf(List<MaskLayerNode> nodes, MaskLayerNode except, bool insideGroup)
+        {
+            if (nodes == null) return null;
+            for (int i = nodes.Count - 1; i >= 0; i--)
+            {
+                MaskLayerNode n = nodes[i];
+                if (n == null || n == except) continue;
+                if (n.isGroup)
+                {
+                    if (insideGroup)
+                    {
+                        MaskLayerNode r = FindEmptyLeaf(n.children, except, true);
+                        if (r != null) return r;
+                    }
+                }
+                else if (!n.isBaseLayer && IsLayerEffectivelyEmpty(n)) return n;
+            }
+            return null;
+        }
+
+        private static bool IsBaseContentLayer(MaskLayerNode n)
+        {
+            return n != null && n.isBaseLayer;
+        }
+
+        private bool HasAnyNonEmptyLayerExcept(MaskLayerNode except)
+        {
+            return HasAnyNonEmptyLayerRecursive(_layerRoots, except);
+        }
+
+        private static bool HasAnyNonEmptyLayerRecursive(List<MaskLayerNode> nodes, MaskLayerNode except)
+        {
+            if (nodes == null) return false;
+            for (int i = 0; i < nodes.Count; i++)
+            {
+                MaskLayerNode n = nodes[i];
+                if (n == null || n == except) continue;
+                if (n.isGroup) { if (HasAnyNonEmptyLayerRecursive(n.children, except)) return true; }
+                else if (HasLayerPixels(n) && !IsLayerEffectivelyEmpty(n)) return true;
+            }
+            return false;
+        }
+
+        private void ApplyLayerAsBaseContent(MaskLayerNode layer, Color32[] pixels, int W, int H, string name, bool isBase)
+        {
+            if (layer == null) return;
+            layer.isGroup = false;
+            layer.x = 0; layer.y = 0; layer.w = W; layer.h = H;
+            layer.pixels = pixels;
+            layer.visible = true;
+            layer.expanded = true;
+            layer.opacity = 255;
+            layer.blendMode = MaskBlend.Normal;
+            layer.isBaseLayer = isBase;
+            layer.thumbnailDirty = true;
+            layer.pixelVersion++;
+            if (!string.IsNullOrEmpty(name)) layer.name = name;
+        }
+
+        private MaskLayerNode AddBaseLayerNode(string name, Color32[] pixels, int W, int H, bool isBase)
+        {
+            var n = new MaskLayerNode
+            {
+                id = _nextNodeId++,
+                name = string.IsNullOrEmpty(name) ? "底图" : name,
+                isGroup = false,
+                visible = true,
+                expanded = true,
+                opacity = 255,
+                blendMode = MaskBlend.Normal,
+                x = 0, y = 0, w = W, h = H,
+                pixels = pixels,
+                isBaseLayer = isBase,
+                thumbnailDirty = true,
+                pixelVersion = 1
+            };
+            _layerRoots.Add(n); // roots 末尾 = 最底
+            return n;
+        }
+
+        private string LayerNameForTexture(Texture2D texture)
+        {
+            string n = texture != null && !string.IsNullOrEmpty(texture.name) ? texture.name : "贴图";
+            // 避免与已有普通图层重名（仅用于显示）
+            if (FindLayerByName(_layerRoots, n) != null) n += " (底图)";
+            return n;
+        }
+
+        private static MaskLayerNode FindLayerByName(List<MaskLayerNode> nodes, string name)
+        {
+            if (nodes == null) return null;
+            for (int i = 0; i < nodes.Count; i++)
+            {
+                MaskLayerNode n = nodes[i];
+                if (n == null) continue;
+                if (!n.isGroup && n.name == name) return n;
+                if (n.isGroup)
+                {
+                    MaskLayerNode r = FindLayerByName(n.children, name);
+                    if (r != null) return r;
+                }
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// v0.12.3：选贴图/恢复贴图文档时，确保“默认底图层”= 所选贴图：
+        /// - 已有 isBaseLayer 层：仅更新参考底图（不覆盖用户编辑）；
+        /// - 旧文档（独立底图=贴图/导入图）：把底图迁为图层保留，再把所选贴图作为最底默认层；
+        /// - 无底图：复用空白层（如“图层 1/3”）或新增最底默认层。
+        /// 完成后 _baseIsLayer=true：合成/导出/实时预览不再叠独立底图（贴图层即底图）。
+        /// </summary>
+        private bool EnsureSelectedTextureAsDefaultLayer(Texture2D texture)
+        {
+            if (texture == null || _maskW <= 0 || _maskH <= 0 || !HasValidMaskData()) return false;
+            int W = _maskW, H = _maskH;
+            Color32[] targetPx = null;
+            if (_baseSource == BaseSourceKind.TargetTexture && _basePixels != null && _basePixels.Length == W * H && _basePixelsFor == texture)
+                targetPx = _basePixels;
+            if (targetPx == null)
+            {
+                targetPx = new Color32[W * H];
+                CopyTexturePixels(texture, targetPx, W, H);
+            }
+            MaskLayerNode baseLayer = FindBaseLayer();
+            if (baseLayer != null)
+            {
+                _baseIsLayer = true;
+                _baseSource = BaseSourceKind.TargetTexture;
+                _basePixels = targetPx;
+                _basePixelsFor = texture;
+                UpdateMaskPreview();
+                ApplyRealtimePreviewIfNeeded();
+                Repaint();
+                return false;
+            }
+            // 旧版丢失 isBaseLayer 标记但图层内容就是所选贴图（例如被旧版重新保存过的工程）：直接认领该层。
+            MaskLayerNode existingMatch = FindLayerMatchingReference(targetPx, W, H);
+            if (existingMatch != null)
+            {
+                existingMatch.isBaseLayer = true;
+                existingMatch.thumbnailDirty = true;
+                _baseIsLayer = true;
+                _baseSource = BaseSourceKind.TargetTexture;
+                _basePixels = targetPx;
+                _basePixelsFor = texture;
+                _dirty = true;
+                UpdateMaskPreview();
+                ApplyRealtimePreviewIfNeeded();
+                Repaint();
+                return true;
+            }
+            Color32[] oldBase = null;
+            bool oldBaseIsTarget = false;
+            if (_basePixels != null && _basePixels.Length == W * H && !IsPixelArrayTransparent(_basePixels))
+            {
+                if (_baseSource == BaseSourceKind.TargetTexture && BaseMatchesTexture(_basePixels, texture)) { oldBase = _basePixels; oldBaseIsTarget = true; }
+                else if (_baseSource == BaseSourceKind.ImportedImage) oldBase = _basePixels;
+            }
+            bool changed = false;
+            // 非贴图的独立底图（导入/PSD）：先迁为普通图层保留，避免丢数据
+            if (oldBase != null && !oldBaseIsTarget)
+            {
+                string nm = string.IsNullOrEmpty(_docName) ? "底图" : (_docName + " 底图");
+                MaskLayerNode importedLayer = FindEmptyLayerForBase(null);
+                if (importedLayer != null) ApplyLayerAsBaseContent(importedLayer, oldBase, W, H, nm, false);
+                else AddBaseLayerNode(nm, oldBase, W, H, false);
+                changed = true;
+            }
+            Color32[] contentPx = oldBaseIsTarget ? oldBase : targetPx;
+            MaskLayerNode reuse = FindEmptyLayerForBase(null);
+            MaskLayerNode texLayer;
+            if (reuse != null)
+            {
+                ApplyLayerAsBaseContent(reuse, contentPx, W, H, LayerNameForTexture(texture), true);
+                texLayer = reuse;
+                changed = true;
+            }
+            else
+            {
+                texLayer = AddBaseLayerNode(LayerNameForTexture(texture), contentPx, W, H, true);
+                changed = true;
+            }
+            _baseIsLayer = true;
+            _baseSource = BaseSourceKind.TargetTexture;
+            _basePixels = targetPx;
+            _basePixelsFor = texture;
+            if (texLayer != null)
+            {
+                if (!HasAnyNonEmptyLayerExcept(texLayer))
+                {
+                    _activeLayer = texLayer;
+                    SelectOnly(texLayer);
+                }
+                else if (_activeLayer == null || _activeLayer.isGroup || !ContainsNode(_layerRoots, _activeLayer))
+                {
+                    _activeLayer = texLayer;
+                }
+            }
+            if (changed) _dirty = true;
+            DestroyAllLayerThumbnails();
+            UpdateMaskPreview();
+            ApplyRealtimePreviewIfNeeded();
+            Repaint();
+            return changed;
+        }
+
         private void MagicWandSelectAt(Vector2 uv, bool addToSelection, bool subtractFromSelection)
         {
             if (_maskW <= 0 || _maskH <= 0) return;
-            EnsureBasePixels();
-            if (_basePixels == null)
+            Color32[] refPx = ReferenceCanvasPixels();
+            if (refPx == null)
             {
                 SetStatus("无法读取原始贴图像素。", MessageType.Warning);
                 return;
@@ -346,7 +685,7 @@ namespace Yuwanovo.MaskPainter
             int sx = Mathf.Clamp(Mathf.FloorToInt(uv.x * _maskW), 0, _maskW - 1);
             int sy = Mathf.Clamp(Mathf.FloorToInt(uv.y * _maskH), 0, _maskH - 1);
             int count;
-            byte[] sel = MaskSelection.MagicWand(_basePixels, _maskW, _maskH, sx, sy, _wandTolerance, _wandContiguous, _wandAntiAlias, out count);
+            byte[] sel = MaskSelection.MagicWand(refPx, _maskW, _maskH, sx, sy, _wandTolerance, _wandContiguous, _wandAntiAlias, out count);
             if (sel == null || count <= 0)
             {
                 SetStatus("魔棒没有选中任何像素。", MessageType.Warning);

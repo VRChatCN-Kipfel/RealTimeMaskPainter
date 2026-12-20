@@ -616,7 +616,8 @@ namespace Yuwanovo.MaskPainter
                 {
                     Width = W,
                     Height = H,
-                    IncludeBase = includeBase && _basePixels != null && _basePixels.Length == W * H,
+                    // v0.12.3：底图作为默认图层内容时，底图已是普通图层（会随 Roots 导出），不再写独立底图/底图段。
+                    IncludeBase = includeBase && !_baseIsLayer && _basePixels != null && _basePixels.Length == W * H,
                     IncludeHidden = keepHiddenAndGroups,
                     MergedHasAlpha = true,
                     MetadataJson = "{\"app\":\"RealTimeMaskPainter\",\"version\":\"" + AppVersionLabel + "\"}",

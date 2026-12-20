@@ -202,8 +202,7 @@ namespace Yuwanovo.MaskPainter
         private void HandleQuickSelectionMouseDown(Vector2 uv, Event e)
         {
             if (!HasValidMaskData()) return;
-            EnsureBasePixels();
-            if (_basePixels == null)
+            if (ReferenceCanvasPixels() == null)
             {
                 SetStatus("无法读取原始贴图像素，快速选择不可用。", MessageType.Warning);
                 return;
@@ -254,10 +253,11 @@ namespace Yuwanovo.MaskPainter
 
         private void ComputeQuickSelection()
         {
-            if (!HasValidMaskData() || _quickSeeds == null || _basePixels == null) return;
+            Color32[] refPx = ReferenceCanvasPixels();
+            if (!HasValidMaskData() || _quickSeeds == null || refPx == null) return;
             _quickLastComputeTime = EditorApplication.timeSinceStartup;
             int count;
-            byte[] result = MaskSelection.QuickSelect(_basePixels, _maskW, _maskH, _quickSeeds, _quickTolerance, _quickAutoEnhance, out count);
+            byte[] result = MaskSelection.QuickSelect(refPx, _maskW, _maskH, _quickSeeds, _quickTolerance, _quickAutoEnhance, out count);
             ApplySelectionResult(_quickBaseSelection, result, count, _quickModeEffective, "快速选择");
         }
 

@@ -201,7 +201,7 @@ namespace Yuwanovo.MaskPainter
             if (!HasValidMaskData() || _maskW <= 0 || _maskH <= 0)
             {
                 CreateDocumentFromImageBase(pixels, w, h, Path.GetFileNameWithoutExtension(fileName));
-                SetStatus("已用图片新建工程：" + fileName + "，底图 " + w + "×" + h + "；可拖入更多图片/PSD 或直接绘制。" + (!string.IsNullOrEmpty(assetPath) ? "（已复制到 " + assetPath + "）" : ""), MessageType.Info);
+                SetStatus("已用图片新建工程：默认底图层=图片（" + w + "×" + h + "，可画/擦/变换）；可拖入更多图片/PSD 或直接绘制。" + (!string.IsNullOrEmpty(assetPath) ? "（已复制到 " + assetPath + "）" : ""), MessageType.Info);
                 return;
             }
             if (_transformActive) ConfirmTransform();
@@ -292,6 +292,7 @@ namespace Yuwanovo.MaskPainter
 
         private void CreateDocumentFromImageBase(Color32[] pixels, int w, int h, string docName)
         {
+            if (pixels == null || w <= 0 || h <= 0 || pixels.Length != w * h) return;
             bool prevSuppress = _suppressRecoveryOnDisable;
             _suppressRecoveryOnDisable = true;
             try
@@ -299,16 +300,50 @@ namespace Yuwanovo.MaskPainter
                 ClearMask();
                 _maskW = w;
                 _maskH = h;
-                _basePixels = pixels;
+                Color32[] content = (Color32[])pixels.Clone();
+                _basePixels = content; // 参考底图（吸管/魔棒/快速选择）；不参与合成
                 _basePixelsFor = null;
                 _baseSource = BaseSourceKind.ImportedImage;
+                _baseIsLayer = true;
                 _targetTexture = null;
                 _docName = string.IsNullOrEmpty(docName) ? "未命名图片" : docName;
                 _docKey = "image:" + (++_docSerial);
                 _currentFilePath = "";
                 _currentFileFormat = 0;
                 InvalidatePreviewBBox();
-                InitializeLayersForNewMask();
+                // v0.12.3：选图/新工程时图片直接作为默认底图层（图层面板缩略图=图片，可直接画/擦/变换）。
+                _layerRoots.Clear();
+                _nextNodeId = 1;
+                _nextLayerNumber = 1;
+                _nextGroupNumber = 1;
+                _nextGradientNumber = 1;
+                _renameUndoPushed = false;
+                _renameUndoNode = null;
+                _layerScroll = 0f;
+                var layer = new MaskLayerNode
+                {
+                    id = _nextNodeId++,
+                    name = string.IsNullOrEmpty(docName) ? "图片" : docName,
+                    isGroup = false,
+                    visible = true,
+                    expanded = true,
+                    opacity = 255,
+                    blendMode = MaskBlend.Normal,
+                    x = 0, y = 0, w = w, h = h,
+                    pixels = content,
+                    isBaseLayer = true,
+                    thumbnailDirty = true,
+                    pixelVersion = 1
+                };
+                _layerRoots.Add(layer);
+                _nextLayerNumber = 2;
+                _activeLayer = layer;
+                _selectedNode = layer;
+                _selectionAnchor = layer;
+                _selectedNodes.Clear();
+                _selectedNodes.Add(layer);
+                ClearLayerDragState();
+                _layerRows.Clear();
                 _dirty = true;
                 _lastSavedAtTime = -1;
                 _lastSavedAtText = "";
@@ -318,6 +353,7 @@ namespace Yuwanovo.MaskPainter
                 _saveFeedback = "";
                 _saveFeedbackType = MessageType.None;
                 UpdateMaskPreview();
+                ApplyRealtimePreviewIfNeeded();
                 Repaint();
             }
             finally
@@ -336,28 +372,34 @@ namespace Yuwanovo.MaskPainter
             if (!HasValidMaskData() || _maskW <= 0 || _maskH <= 0)
             {
                 CreateDocumentFromImageBase(pixels, w, h, Path.GetFileNameWithoutExtension(fileName));
-                SetStatus("已用图片新建工程（底图）：" + fileName + "，" + w + "×" + h + "。", MessageType.Info);
+                SetStatus("已用图片新建工程：默认底图层=图片（可编辑），" + w + "×" + h + "。", MessageType.Info);
                 return;
             }
             int choice = EditorUtility.DisplayDialogComplex("设为底图",
                 "当前已有文档。如何处理图片「" + fileName + "」（" + w + "×" + h + "）？\n\n" +
-                "新建工程（推荐）：保存/丢弃当前未保存更改后，以该图片为底图新建文档。\n" +
-                "替换当前底图并调整画布：保留当前图层，画布改为 " + w + "×" + h + "，清空选区与撤销历史。\n",
+                "新建工程（推荐）：保存/丢弃当前未保存更改后，以该图片作为默认底图层新建文档。\n" +
+                "替换当前底图层并调整画布：把图片作为默认底图层（替换旧底图层/空层），保留其它图层，画布改为 " + w + "×" + h + "，清空选区与撤销历史。\n",
                 "新建工程（推荐）", "替换底图并调整画布", "取消");
             if (choice == 2) return;
             if (choice == 0)
             {
                 if (!ConfirmSaveBeforeLeave("设为底图（新建工程）")) return;
                 CreateDocumentFromImageBase(pixels, w, h, Path.GetFileNameWithoutExtension(fileName));
-                SetStatus("已用图片新建工程（底图）：" + fileName + "，" + w + "×" + h + "。", MessageType.Info);
+                SetStatus("已用图片新建工程：默认底图层=图片（可编辑），" + w + "×" + h + "。", MessageType.Info);
                 return;
             }
-            // 替换底图并调整画布
+            ApplyImageAsBaseReplaceCurrent(pixels, w, h, fileName);
+        }
+
+        /// <summary>v0.12.3：把图片作为默认底图层并调整画布（替换旧底图层/复用空层/新增最底；其它图层保留）。</summary>
+        private void ApplyImageAsBaseReplaceCurrent(Color32[] pixels, int w, int h, string fileName)
+        {
             if (_transformActive) CancelTransform();
             RestoreRealtimePreview(false);
-            _basePixels = pixels;
+            _basePixels = pixels; // 参考底图（吸管/魔棒/快速选择）；不参与合成
             _basePixelsFor = null;
             _baseSource = BaseSourceKind.ImportedImage;
+            _baseIsLayer = true;
             _targetTexture = null;
             if (_uvWireframe != null) { DestroyImmediate(_uvWireframe); _uvWireframe = null; }
             _maskW = w;
@@ -375,10 +417,21 @@ namespace Yuwanovo.MaskPainter
             _nextAutoSaveCheck = 0;
             _saveFeedback = "";
             _saveFeedbackType = MessageType.None;
-            // 让图层仍可被画布内绘制：保持原图层 bounds；后续画笔会按需扩展到新画布。
+            // v0.12.3：图片作为默认底图层（替换旧底图层/复用空层/新增最底）；其它图层保留。
+            MaskLayerNode baseLayer = FindBaseLayer();
+            if (baseLayer == null) baseLayer = FindEmptyLayerForBase(null);
+            if (baseLayer != null) ApplyLayerAsBaseContent(baseLayer, pixels, w, h, fileName, true);
+            else baseLayer = AddBaseLayerNode(fileName, pixels, w, h, true);
+            if (baseLayer != null && !HasAnyNonEmptyLayerExcept(baseLayer))
+            {
+                _activeLayer = baseLayer;
+                SelectOnly(baseLayer);
+            }
+            // 让图层仍可被画布内绘制：保持其它原图层 bounds；后续画笔会按需扩展到新画布。
             DestroyAllLayerThumbnails();
             UpdateMaskPreview();
-            SetStatus("已将图片设为底图并调整画布为 " + w + "×" + h + "（保留当前图层；选区/撤销历史已清空）。", MessageType.Info);
+            ApplyRealtimePreviewIfNeeded();
+            SetStatus("已将图片作为默认底图层并调整画布为 " + w + "×" + h + "（图层「" + ShortenName(baseLayer.name, 14) + "」= 图片，可编辑；其它图层保留；选区/撤销历史已清空）。", MessageType.Info);
             Repaint();
         }
 

@@ -1,8 +1,8 @@
-# 验证报告 — RealTimeMaskPainter v0.12.2
+# 验证报告 — RealTimeMaskPainter v0.12.3
 
-- 日期：2026-12-19（v0.12.0 最终回归 16:48–16:51 +08:00；v0.12.1 修复回归 16:55–17:40 +08:00；v0.12.2 性能/钢笔/底图回归 19:43–21:15 +08:00）
+- 日期：2026-12-19 ~ 2026-12-20（v0.12.0 最终回归 12-19 16:48–16:51；v0.12.1 修复回归 12-19 16:55–17:40；v0.12.2 性能/钢笔/底图回归 12-19 19:43–21:15；v0.12.3 默认底图层回归 12-20 18:36–19:45）
 - 环境：Windows 10 64-bit；Unity **2022.3.22f1**（工程 `<local-unity-project>`，Built-in 管线，Linear，场景 `Assets/5-31-1.unity`）；CPU i5-14600KF（20 线程）；GPU AMD Radeon RX 6900 XT 16 GB（D3D11，Shader Model 5.0）；Photoshop 2023 24.5.0（仅对照/夹具）。显示器 125% 缩放。
-- 交付物：`RealTimeMaskPainter_v0.12.2.unitypackage`（43 个 Editor 代码文件 + `LICENSE.md` + `THIRD_PARTY_NOTICES.md` + `.meta`，含 `Psd/`、`Shaders/`）、源码目录、zip、公开文档与许可声明。
+- 交付物：`RealTimeMaskPainter_v0.12.3.unitypackage`（43 个 Editor 代码文件 + `LICENSE.md` + `THIRD_PARTY_NOTICES.md` + `.meta`，含 `Psd/`、`Shaders/`）、源码目录、zip、公开文档与许可声明。
 - 构建：离线 `compile_check`（Unity 自带 Roslyn + netstandard 2.1）0 error；Unity 编辑器编译 0 error；剩余仅非阻断 warning（旧字段未使用、PSD 内一处未使用变量、PSD 报告已知项）。
 
 > 开发期探针位于 `Assets/Editor/MaskPainterDev/`，最终交付前已全部删除；生产自检保留在插件菜单。原始 PSD/截图/日志在 `<internal-evidence>/`，PSD 独立验证证据见 `<internal-evidence>/psd_codec/`（随 `PSD_CODEC_REPORT.md` 引用）。
@@ -11,7 +11,48 @@
 
 ---
 
-## 0. v0.12.2 修复/优化验证（本次，相对 v0.12.1）
+## 0. v0.12.3 默认底图层验证（本次，相对 v0.12.2）
+
+> 用户需求：在“贴图”列表选择贴图编辑时，所选贴图应出现在“图层”面板（原“图层 3”位置）作为默认底图层。经用户确认采用方案：**直接把默认图层内容设为所选贴图**（图层面板缩略图=贴图、可直接画/擦/变换；不再有独立底图；黑白蒙版/仅黑白预览包含贴图内容）。
+>
+> 开发期探针 `V0123Probe.cs`（含 `UiPrep`/`UiLog`，已按交付流程清理）；原始证据在 `<internal-evidence>/v0123_*`（`v0123_probe_results.txt`、`v0123_ui_logs.txt`、README 与 3 张真实窗口实拍，**不随公开包分发**）。实拍含用户工程贴图/旧 autosave 内容，仅内部证据；下文只引用数值与文件名。
+
+### 0.1 自动化探针（`V0123Probe`，20/20 PASS）
+
+| 分组 | 覆盖与实测结果 |
+|---|---|
+| 新贴图文档（3 项） | `SetTargetTexture(kipfel_hair_mask_outline 512²)` → `_baseIsLayer=true`；`FindBaseLayer()` 存在、`isBaseLayer=true`、bounds 0,0,512,512、像素与贴图逐像素一致（`IsTex`）；名称=贴图名；`_activeLayer`=该层；`_targetTexture`=所选贴图；`baseSource=TargetTexture`；图层列表 `[0 'kipfel_hair_mask_outline' base=True 512x512]` |
+| 合成不重复（1 项） | `BuildVisibleCompositePixels` 与 `BuildExportPixels(true)`（仅图层）对比：GPU max=0、CPU max=0、CPU vs GPU max=0（`Direct GPU base` 亦验证）；半透明贴图下若叠独立底图会出现差异，实测无重复 |
+| 底图层可编辑 + 撤销（2 项） | 画笔在默认底图层拖动 → 改变 4,561 像素、`dirty=true`、undo 0→1、active=底图层；`UndoLast` 后像素逐字节恢复、`_baseIsLayer=true`、底图层对象不变 |
+| 参考像素/魔棒（2 项） | `ReferenceCanvasPixels()` 与底图层像素同数组（512²=262,144）；魔棒基于参考选中成功（`hasSelection=true`） |
+| 保存/加载（3 项） | 写 `.mpmask`：manifest `baseIsLayer=true`、layer `isBaseLayer=true`、`hasBase=false`（无独立底图段）；加载后底图层像素/内容保留、目标贴图重连、`baseIsLayer=true`、参考底图重建（262,144）；合成仍不重复（max=0） |
+| 切图缓存 A/B/A（1 项） | A(1_tuned 2048²)/B(1 2048²) 各自生成默认底图层；在 A 底图层绘制后切 B 再切回 A：编辑像素保留（`cacheEditKept=true`）、`baseIsLayer=true`、层=1_tuned |
+| 场景实时预览（1 项） | 默认底图层文档：`overrides=7`、1024×1024；强制实时全量刷新 GPU vs CPU max=0 |
+| 旧工程迁移（3 项） | ① 用户旧 v0.12.2 autosave 副本（底图 1_tuned_195219 + 空白图层 3，2048²）→ 迁移后 1 层 `1_tuned_195219`（复用空白图层 3；无重复 max=0）；② 迁移后保存再加载：底图层/`baseIsLayer` 保持；③ 旧 v0.12.1 autosave 副本（底图 1 + 渐变 1 + 图层 1）→ 保留 `渐变 1` 且新增默认层 `1`（LeafCount≥2；无重复 max=0） |
+| 图片新建/替换（3 项） | `CreateDocumentFromImageBase(64×48)` → 默认层=`probe_img.png`（64×48、`isBaseLayer=true`、`baseIsLayer=true`、`_targetTexture=null`）；`VisibleComposite`=图片本身（max≤1）；`ApplyImageAsBaseReplaceCurrent(96×72)` → 默认层替换为 `replace_base.png`（96×72）、其它层保留（LeafCount=2）、画布 96×72 |
+| PSD 导出（1 项） | 默认底图层文档 `SavePsdFileCore` 成功（50,365 B）；`IncludeBase=false`，底图层作为普通像素层导出（无独立底图段） |
+
+### 0.2 真实鼠标 / 界面验证
+
+- **旧 autosave 迁移（图层面板）**：`UiPrep` 加载用户旧 v0.12.2 autosave 副本（底图 `1_tuned_195219` + 空白 `图层 3`）→ 迁移后图层面板显示 `1_tuned_195219`（缩略图=贴图、当前=1_tuned_195219、原“图层 3”位置被默认底图层替换）；截图 `v0123_ui_legacy_migrated.png`（内部）。
+- **真实鼠标在默认底图层绘制**：46px 画笔在画布拖动 → `undo=1`、`dirty=true`、底图层像素和 479,752,946→475,506,378；截图 `v0123_ui_painted_base_layer.png`（内部）。
+- **真实 `Alt+Z` 撤销**：`undo=0`、底图层像素和恢复 479,752,946、层仍为默认底图层；截图 `v0123_ui_after_altz_undo.png`（内部）。
+- **实时预览**：迁移后的旧文档实时材质覆盖 7 个材质槽（7 Renderer/21 贴图槽）；探针 GPU==CPU max=0。
+- 说明：探针运行期间曾因自动保存 tick 覆盖用户 `autosave_e1d63`；已在后续探针中关闭自动保存（`AutoSaveMinutes=0`，结束后恢复原值），并在交付前用测试前备份完整恢复用户 `MaskPainterProjects`（原始 `autosave_e1d63` 724,798 B 等，见 §6）。
+
+### 0.3 未自动化 / 未重跑（如实）
+
+- v0.12.2 的 `V0122PerfProbe`/`V0122VerifyProbe`/`V0122Pen2Probe` 与 v0.12.0/0.12.1 旧探针源码已按流程清理，本轮未重跑；生产自检 23+6 项与 `V0123Probe` 覆盖回归；PSD codec 11 文件未改。
+- 未自动化：真实鼠标点击贴图列表（v0.12.2 已真实验证切换贴图；本轮通过旧 autosave 迁移 + 探针/界面验证）、真实鼠标“设为底图”弹窗按钮（探针直接调用替换实现，弹窗布局未自动化点击）。
+
+### 0.4 生产自检与备份
+
+- `实时蒙版绘制/自检（不改材质）`：**PASS**（23 项）；`实时蒙版绘制/自检 v0.12（PSD/GPU/HUD/混合）`：**PASS（6/6）**。
+- 用户数据：测试前整体备份 `MaskPainterProjects`（3 组 autosave）与 `Assets/MaskPainter`（用户图片 `白纸上的彩绘猫耳少女 doodle 拷贝.jpg`）；交付前恢复，用户 `autosave_e1d63...` 原始 724,798 B（底图 1_tuned_195219 + 空白图层 3）恢复；`Assets/MaskPainter/Images` 未动。
+
+---
+
+## 0A. v0.12.2 修复/优化验证（相对 v0.12.1）
 
 > 开发期探针 `V0122PerfProbe.cs` / `V0122VerifyProbe.cs` / `V0122Pen2Probe.cs` / `V0122BreakProbe.cs` / `V0122DiagProbe.cs` / `V0122Demo.cs`（已按交付流程清理）；原始证据在 `<internal-evidence>/v0122_*`（`final_perf.txt`、`baseline_perf.txt`、`final_verify.txt`、`final_pen_base.txt`、`final_selftest.txt` 与 7 张实拍，**不随公开包分发**）。实拍含用户工程贴图/窗口内容，仅内部证据；下文只引用数值与文件名。
 
@@ -73,7 +114,7 @@
 
 ---
 
-## 0A. v0.12.1 修复验证（相对 v0.12.0）
+## 0B. v0.12.1 修复验证（相对 v0.12.0）
 
 > 开发期探针 `Assets/Editor/MaskPainterDev/V0121Probe.cs`（已按交付流程清理）；原始证据与 3 张实拍在 `<internal-evidence>/v0121_*`。截图均为本项目自绘合成测试图案（无用户/第三方美术、无本机路径），仅作内部证据、**不随公开包分发**。
 
@@ -108,10 +149,11 @@
 
 ## 1. 自动化测试结果总览（最终代码状态）
 
-> 下表 v0.12.0/0.12.1 探针结果为当次交付记录；v0.12.2 回归新增 `V0122PerfProbe`/`V0122VerifyProbe`/`V0122Pen2Probe`（见 §0）与两套生产自检重跑 PASS；v0.12.0/0.12.1 探针源码已清理，未重跑。
+> 下表 v0.12.0/0.12.1/0.12.2 探针结果为当次交付记录；v0.12.3 回归新增 `V0123Probe`（见 §0）与两套生产自检重跑 PASS；v0.12.0/0.12.1/0.12.2 探针源码已清理，未重跑。
 
 | 测试 | 结果 | 覆盖/备注 |
 |---|---|---|
+| `V0123Probe`（v0.12.3 新增） | **PASS（20/20）** | 默认底图层=所选贴图/图片；合成不重复（GPU/CPU max=0）；底图层绘制/撤销；参考像素/魔棒；保存/加载往返；A/B/A 缓存；场景实时预览 GPU==CPU max=0；旧 v0.12.2/v0.12.1 工程迁移；图片新建/替换；PSD 导出；见 §0 |
 | `V0122PerfProbe`（v0.12.2 新增） | **PASS（基线/优化对比 + 6 档连续性）** | 用户文档副本 2048²/2 层/选区/实时预览：1a avg 48.4→3.7ms、1b 49.0→4.5ms、1e 38.4→6.3ms；跳跃 100–1600px 连续性 40/40 非零（旧版 1–5/40）；见 §0.1 |
 | `V0122VerifyProbe`（v0.12.2 新增） | **PASS（6 项）** | 增量 vs 全量 GPU/CPU：4 显示模式 + 选区 max=1；松手后延迟全量刷新；实时预览增量 vs 全量 CPU/GPU max=1、changedPx=21095；见 §0.1 |
 | `V0122Pen2Probe`（v0.12.2 新增） | **PASS（钢笔 13/13 + 底图 3/3）** | 拖锚点拉手柄/Ctrl 移动/拖段/直线段/重合点/Alt 收手柄/段取消恢复；A→B→A 底图、同贴图恢复底图、缓存恢复；见 §0.2/§0.3 |
@@ -146,6 +188,9 @@
 | 真实鼠标快速横滑画笔（v0.12.2） | 2048² 测试文档、画笔 r=26；真实鼠标 6 步 × 8ms、约 0.7 画布宽（先点标题栏聚焦） | `StrokeAnalysis`：nonzero=1570、span=1570、zeroRuns=0、maxZeroRun=0、中心 alpha 连续；`撤销 ×1/100`；截图 `v0122_brush_real_mouse.png`（内部） |
 | 真实鼠标拖钢笔锚点/最后段/重合点（v0.12.2） | 1024² 测试文档，闭合 3 锚点路径；真实鼠标拖 C 锚点 → 拖最后段中点 → 重设首尾重合后拖重合点 | 拖锚点：pos 不变、C.in/out 对称 (−0.024,−0.038)/(0.024,0.038)、undo+1；拖段：A/C 位置不变、两端手柄改变、current=0、undo+1；重合点：pos 不变、形成回环曲线、undo+1；截图 `v0122_pen_real_*.png`（内部） |
 | 真实鼠标点贴图列表切图（v0.12.2） | 从 `1_tuned_195219` 真实点击 `kipfel_hair_mask_outline` 行（窗口 125% 缩放坐标换算） | `target=kipfel_hair_mask_outline`、`baseSource=TargetTexture`、`basePixelsFor=kipfel_hair_mask_outline`、`baseVsTextureDiffPx=0`；截图 `v0122_base_ui.png`（切换前，内部） |
+| 旧 autosave 迁移后图层面板（v0.12.3） | 加载用户旧 v0.12.2 autosave 副本（底图 `1_tuned_195219` + 空白 `图层 3`）；实拍图层面板 | 图层面板显示 `1_tuned_195219`（缩略图=贴图、当前=1_tuned_195219；原“图层 3”被复用为默认底图层）；截图 `v0123_ui_legacy_migrated.png`（内部） |
+| 真实鼠标在默认底图层绘制（v0.12.3） | 真实鼠标左键拖动画笔（46px）在画布中央；`UiLog` 读取底图层 | `undo=1`、`dirty=true`、底图层像素和 479,752,946→475,506,378；图层面板始终显示 `1_tuned_195219`；截图 `v0123_ui_painted_base_layer.png`（内部） |
+| 真实 `Alt+Z` 撤销底图层绘制（v0.12.3） | 真实按键 | `undo=0`、像素和恢复 479,752,946、默认底图层保持；截图 `v0123_ui_after_altz_undo.png`（内部） |
 | 真实 `Alt+Z` 撤销 | 真实按键 | 状态 `已撤销：画笔`；`撤销 0/100`；笔触消失（截图 `v012_final_undo.png`）；`未保存更改` 保守保留 |
 | 真实 `Ctrl+Z` 说明 | 发送 Ctrl+Z 时测试脚本前置 Alt 解锁前台可能残留 Alt；插件撤销键为 **Alt+Z**，`Ctrl+Z` 归 Unity 场景撤销 | 文档/自检按 Alt+Z 说明；不宣称 Ctrl+Z 插件撤销 |
 | 真实鼠标点击 PSD 导图确认窗按钮 | `mouse_event` 对 Unity utility 窗口自动化 | **不稳定**（首次点击常只激活窗口；弹窗/按钮命中受前台/TOPMAX 影响）；改用窗口回调探针验证 `DoImport`/`Close`，截图确认布局；真实用户点击路径与 `OnGUI` Button 标准实现一致 |
@@ -232,12 +277,12 @@
 
 ## 6. 清理与交付检查
 
-- 已删除：`Assets/Editor/MaskPainterDev/`（全部探针/演示菜单，`DEBUG/V0122/*` 消失）、`Assets/MaskPainter/`（测试图片/PSD 副本/导出/旧自检残留）、测试产生的 `MaskPainterProjects/` 自动保存；以及临时打包脚本 `MaskPainterPackageTmp.cs`（含 `.meta`）。
-- **用户数据保护**：测试开始前已备份用户原有 `MaskPainterProjects/Autosave/`（`autosave_9079566dd8f2_1.mpmask` 及其 `.bak`）；交付前已从备份恢复原文件并移除测试生成的其它 autosave/`.bak`（测试期间加载的是其副本）。未修改用户贴图/材质/PSD/场景。
-- 已清理 `MaskPainter.v012.*` EditorPrefs（测试目录/设置残留）；旧 `MaskPainter.*` 未动；窗口位置偏好保留（不影响功能）。
-- 清理后重新编译/刷新 0 error；旧自检 23 项 PASS、新自检 6 项 PASS；v0.12.2 探针（Perf/Verify/Pen2）与真实鼠标验证均在清理前完成；`v012_final_open.png`/`v012_final_paint.png`/`v012_final_undo.png`（v0.12.0）、`v0121_final_*.png`（v0.12.1）与 `v0122_*.png`（v0.12.2）为实拍（内部证据，不随公开包分发）。
+- 已删除：`Assets/Editor/MaskPainterDev/`（全部探针/演示菜单，`DEBUG/V0123/*` 消失）、测试产生的 `Assets/MaskPainter/Masks` 空目录（保留用户 `Assets/MaskPainter/Images`）、测试产生的 `MaskPainterProjects/` 自动保存；以及临时打包脚本 `MaskPainterPackageTmp.cs`（含 `.meta`）。
+- **用户数据保护（v0.12.3）**：测试开始前整体备份用户原有 `MaskPainterProjects/`（含 `autosave_e1d63fe39731_1_tuned_195219.mpmask` 724,798 B：底图 `1_tuned_195219` + 空白 `图层 3`；`autosave_9079566dd8f2_1.mpmask` 828,101 B；`autosave_b1faca977c20_1_tuned_195219.mpmask` 724,798 B）与 `Assets/MaskPainter/`（用户图片 `白纸上的彩绘猫耳少女 doodle 拷贝.jpg`）；交付前已整体恢复并校验哈希；未修改用户贴图/材质/PSD/场景。测试期间曾因自动保存 tick 覆盖 `autosave_e1d63`，已还原；后续探针关闭自动保存（`AutoSaveMinutes=0`，结束恢复原值）。
+- 已清理 `MaskPainter.v012.*` EditorPrefs（测试目录/设置残留与探针临时 `AutoSaveMinutes`）；旧 `MaskPainter.*` 未动；窗口位置偏好保留（不影响功能）。
+- 清理后重新编译/刷新 0 error；旧自检 23 项 PASS、新自检 6 项 PASS；v0.12.3 探针与真实鼠标/界面验证在清理前完成；`v012_final_open.png`/`v012_final_paint.png`/`v012_final_undo.png`（v0.12.0）、`v0121_final_*.png`（v0.12.1）、`v0122_*.png`（v0.12.2）与 `v0123_ui_*.png`（v0.12.3）为实拍（内部证据，不随公开包分发）。
 - 未保存场景：验证期间未执行 Unity 场景保存（`sceneDirty` 保持 True）；未改动 `用户已打开文档`（PS 验证只打开/关闭我们导出的文件；子代理证据称结束后仅原文档打开且未被改动）；未改用户贴图/材质/原始 PSD（PSD/图片导入均复制副本并哈希去重）。
-- 打包：`Editor/` 源码与工程一致（43 代码文件 + `LICENSE.md` + `THIRD_PARTY_NOTICES.md` 打进 v0.12.2 unitypackage，共 45 文件 + `.meta`）；公开 dist/zip 仅含源码、公开文档、许可声明与 unitypackage（**不含**截图、内部归档、内部证据清单、真实样例/参考源码）；SHA-256 清单见 dist `SHA256SUMS.txt`。
+- 打包：`Editor/` 源码与工程一致（43 代码文件 + `LICENSE.md` + `THIRD_PARTY_NOTICES.md` 打进 v0.12.3 unitypackage，共 45 文件 + `.meta`）；公开 dist/zip 仅含源码、公开文档、许可声明与 unitypackage（**不含**截图、内部归档、内部证据清单、真实样例/参考源码）；SHA-256 清单见 dist `SHA256SUMS.txt`。
 - 开源合规审核：详见 [LICENSE_AUDIT.md](LICENSE_AUDIT.md)（发现并整改：公开包移除含第三方/用户素材的截图、重写并补齐第三方声明与完整许可文本、unitypackage 内置许可、文档脱敏、内部证据/归档移出、发布清单与 `.gitignore`）。
 
 ---
@@ -259,6 +304,7 @@
 13. **未实现**：PSD 保留文字/形状/调整/效果、PSB、16-bit、剪贴层 UI/蒙版编辑、图层合并/盖印、直方图/曲线调色、重做、RT 直挂实时预览、外部拖拽 WM_DROPFILES 兜底（仅按钮兜底）。
 14. **v0.12.1 新增限制**：变换实时预览约 30ms 节流（松手/确认强制刷新；大图层/多图层时 CPU 回退可能低于 30fps）；隐藏的已选像素层仍参与变换但不在预览中显示；图片作为已有内容层底图时原内容保留在上层（重叠处图片被原内容遮挡；未做“替换内容”模式）；选中分组导入图片时按原逻辑在分组内新建图层；钢笔重合优先“最后/较高索引”锚点，未提供手动选择重合锚点列表；`.mpmask`/PSD 版本元数据字符串更新为 `0.12.1`，格式未变。
 15. **v0.12.2 新增限制**：画笔拖动期间预览为脏区增量（CPU 区间重算），松手后约 40ms 全量 GPU 刷新；极长跳跃单次插值步数多（半径 24、跳 1600px 约 47ms）；画笔/橡皮擦写回仍为 CPU、未做 GPU 笔刷；钢笔“拖锚点=拉手柄、Ctrl+拖=移动”；路径段拖动仅对已闭合路径生效（未闭合路径点击仍加锚点）；无独立直接选择/转换点工具；选贴图后默认图层仍是空白透明层（不是把贴图复制进图层）；点击贴图切换会切到该贴图文档（缓存仅存图层，不存自定义导入底图）；`.mpmask`/PSD 版本元数据字符串更新为 `0.12.2`，格式未变。
+16. **v0.12.3 新增限制/语义**：默认底图层（所选贴图/图片）进入图层合成后，**黑白蒙版/彩色图层/仅黑白/仅彩色预览与导出包含贴图内容**（用户确认接受）；`设为底图…` 会解除贴图关联；PSD 导入底图、自定义独立底图仍为独立底图（不出现在图层面板）；旧工程迁移仅在“底图=关联贴图且贴图可解析”时发生，迁移后标未保存；旧 v0.12.2 打开 v0.12.3 工程可显示/导出但不能识别 `isBaseLayer`（旧版另存后再用新版打开通过贴图像素匹配认领；若底图层被编辑过则无法匹配，再次点同贴图会新增默认层而非恢复标记）；删除默认底图层后保存 `baseIsLayer=true` 且无底图层（参考底图仍可重建）；图层缩略图/合成仅反映可见层；会话缓存不存独立底图；默认底图层为普通层，可被改名/移动/编组/隐藏/删除/复制（复制副本不是默认底图层）；`.mpmask` 新增 `baseIsLayer`/`isBaseLayer` 字段，格式向后兼容，版本元数据 `0.12.3`。
 
 ---
 
@@ -269,6 +315,10 @@ v0.12.0 的核心规格均已实现并通过自动化/真实输入/真实样例/
 - 钢笔：拖锚点/重合点=拉手柄（含最后一段）、Ctrl+拖=移动、拖路径段=弯曲线段、直线段自动拉出曲线、Esc 恢复；真实鼠标锚点/最后段/重合点均验证，undo 正常、不误新增锚点；
 - 选贴图底图：点击贴图列表必以所选贴图为底图（同贴图恢复/缓存强制重读/导入底图被覆盖后恢复）；A→B→A 与编辑后切回 diff=0，图层保留；真实鼠标点击验证；
 - 生产自检 23+6 项保持 PASS；v0.12.2 探针（Perf/Verify/Pen2）全 PASS；真实鼠标画笔快速横滑/钢笔/贴图切换均通过；
+- v0.12.3 完成“所选贴图=默认底图层”：
+- 选贴图/空文档图片/`设为底图` → 默认底图层=贴图/图片（图层面板缩略图=贴图、可画/擦/变换/撤销；空白默认层复用替换）；合成/导出/实时预览不重复叠独立底图；PSD 导出底图层作普通层；
+- 旧 v0.12.2 工程（底图 1_tuned_195219 + 空白图层 3）迁移为默认层 `1_tuned_195219`；旧 v0.12.1 工程保留原图层并新增默认层；保存/加载往返无独立底图段、参考重建；A/B/A 缓存编辑保留；实时预览 GPU==CPU max=0；
+- 真实鼠标旧 autosave 迁移后图层面板显示贴图层、在默认底图层绘制（undo 1）与真实 `Alt+Z` 撤销（像素恢复）；`V0123Probe` 20/20 PASS；生产自检 23+6 PASS；
 - v0.12.1 回归项：
 - 变换过程实时渲染：画布合成预览 + 场景模型实时预览（GPU LAYER pass 逆变换采样/CPU 回退；GPU==CPU max=0；实时贴图 changedPx=13,222）；
 - 图片作为选中图层底图：空层直接成为该层图像、非空层铺在下方并保留原内容在上；其它层/其它已选层不动；取消恢复、确认后一步撤销；`LoadMaskCopy` 只作用选中层；
