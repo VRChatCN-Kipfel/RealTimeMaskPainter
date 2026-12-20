@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -901,6 +902,7 @@ namespace Yuwanovo.MaskPainter
             long total = (long)width * height;
             if (total > int.MaxValue) return null;
             var cover = new byte[(int)total]; // 每像素 4 位（2×2 子样本并集）
+            int covMinX = width, covMinY = height, covMaxX = -1, covMaxY = -1;
             for (int ti = 0; ti < tris.Count; ti++)
             {
                 UvTri t = tris[ti];
@@ -921,6 +923,10 @@ namespace Yuwanovo.MaskPainter
                 int y0 = Mathf.Clamp(Mathf.FloorToInt(minYf - 0.001f), 0, height - 1);
                 int y1 = Mathf.Clamp(Mathf.CeilToInt(maxYf + 0.001f) - 1, 0, height - 1);
                 if (x0 > x1 || y0 > y1) continue;
+                if (x0 < covMinX) covMinX = x0;
+                if (x1 > covMaxX) covMaxX = x1;
+                if (y0 < covMinY) covMinY = y0;
+                if (y1 > covMaxY) covMaxY = y1;
                 for (int y = y0; y <= y1; y++)
                 {
                     int row = y * width;
@@ -951,7 +957,110 @@ namespace Yuwanovo.MaskPainter
                 sum += v;
             }
             selectedCount = Mathf.RoundToInt(sum / 255f);
+            // v0.12.6：UV 岛内部空隙补实（UV 接缝/小缺口导致的选择孔洞；只填被选区完全包围的 <128 像素，外部空隙不受影响）。
+            if (covMaxX >= covMinX && covMaxY >= covMinY)
+                FillEnclosedHoles(cover, width, height, covMinX, covMinY, covMaxX, covMaxY);
+            selectedCount = CountSelected(cover);
             return cover;
+        }
+
+        /// <summary>
+        /// v0.12.6：把选区内部被完全包围的孔洞（未达 128 覆盖度且无法从画布边缘 4-连通到达）填为 255。
+        /// 仅填“内部孔洞”，不会外扩、不会连通相邻外部区域；用于消除 UV 岛内部小缺口/三角形接缝造成的漏空。
+        /// 内存：位图 visited（1 bit/像素）+ 扫描线栈；线性时间。
+        /// </summary>
+        public static void FillEnclosedHoles(byte[] selection, int width, int height)
+        {
+            if (selection == null || width <= 0 || height <= 0 || selection.Length != width * height) return;
+            FillEnclosedHoles(selection, width, height, 0, 0, width - 1, height - 1);
+        }
+
+        private static void FillEnclosedHoles(byte[] selection, int width, int height, int bx0, int by0, int bx1, int by1)
+        {
+            if (selection == null || width <= 0 || height <= 0 || selection.Length != width * height) return;
+            bx0 = Mathf.Clamp(bx0, 0, width - 1); bx1 = Mathf.Clamp(bx1, 0, width - 1);
+            by0 = Mathf.Clamp(by0, 0, height - 1); by1 = Mathf.Clamp(by1, 0, height - 1);
+            if (bx0 > bx1 || by0 > by1) return;
+            int len = selection.Length;
+            var visited = new ulong[(len + 63) >> 6];
+            var stack = new List<int>(256);
+            Action<int> pushIfOutside = idx =>
+            {
+                if (selection[idx] < 128 && (visited[idx >> 6] & (1UL << (idx & 63))) == 0)
+                    stack.Add(idx);
+            };
+            for (int x = bx0; x <= bx1; x++)
+            {
+                pushIfOutside(by0 * width + x);
+                pushIfOutside(by1 * width + x);
+            }
+            for (int y = by0; y <= by1; y++)
+            {
+                pushIfOutside(y * width + bx0);
+                pushIfOutside(y * width + bx1);
+            }
+            while (stack.Count > 0)
+            {
+                int seed = stack[stack.Count - 1];
+                stack.RemoveAt(stack.Count - 1);
+                if (selection[seed] >= 128 || (visited[seed >> 6] & (1UL << (seed & 63))) != 0) continue;
+                int y = seed / width;
+                int x = seed - y * width;
+                int row = y * width;
+                int x0 = x;
+                while (x0 > bx0)
+                {
+                    int ni = row + x0 - 1;
+                    if (selection[ni] >= 128 || (visited[ni >> 6] & (1UL << (ni & 63))) != 0) break;
+                    x0--;
+                }
+                int x1 = x;
+                while (x1 < bx1)
+                {
+                    int ni = row + x1 + 1;
+                    if (selection[ni] >= 128 || (visited[ni >> 6] & (1UL << (ni & 63))) != 0) break;
+                    x1++;
+                }
+                for (int xi = x0; xi <= x1; xi++)
+                {
+                    int idx = row + xi;
+                    visited[idx >> 6] |= 1UL << (idx & 63);
+                }
+                for (int dir = -1; dir <= 1; dir += 2)
+                {
+                    int ny = y + dir;
+                    if (ny < by0 || ny > by1) continue;
+                    int nrow = ny * width;
+                    int xi = x0;
+                    while (xi <= x1)
+                    {
+                        while (xi <= x1)
+                        {
+                            int ni = nrow + xi;
+                            if (selection[ni] < 128 && (visited[ni >> 6] & (1UL << (ni & 63))) == 0) break;
+                            xi++;
+                        }
+                        if (xi > x1) break;
+                        stack.Add(nrow + xi);
+                        while (xi <= x1)
+                        {
+                            int ni = nrow + xi;
+                            if (selection[ni] >= 128 || (visited[ni >> 6] & (1UL << (ni & 63))) != 0) break;
+                            xi++;
+                        }
+                    }
+                }
+            }
+            for (int y = by0; y <= by1; y++)
+            {
+                int row = y * width;
+                for (int x = bx0; x <= bx1; x++)
+                {
+                    int i = row + x;
+                    if (selection[i] >= 128) continue;
+                    if ((visited[i >> 6] & (1UL << (i & 63))) == 0) selection[i] = 255;
+                }
+            }
         }
 
         /// <summary>

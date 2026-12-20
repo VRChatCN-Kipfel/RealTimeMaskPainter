@@ -66,6 +66,10 @@ namespace Yuwanovo.MaskPainter
         private readonly List<int> _selectionEdgeIndices = new List<int>();
         private int _antsPhase;
         private double _lastAntsTime;
+        // v0.12.6：选区覆盖层来源（检测选区数组/尺寸变化，强制重算边并彻底清空旧蚂蚁线，避免旧边界/重影残留）
+        private byte[] _selectionOverlaySource;
+        private int _selectionOverlayMaskW;
+        private int _selectionOverlayMaskH;
 
         private readonly List<List<PenAnchor>> _penContours = new List<List<PenAnchor>>();
         private readonly List<PenAnchor> _penCurrent = new List<PenAnchor>();
@@ -157,6 +161,9 @@ namespace Yuwanovo.MaskPainter
                 _selectionOverlay = null;
             }
             _selectionOverlayPixels = null;
+            _selectionOverlaySource = null;
+            _selectionOverlayMaskW = 0;
+            _selectionOverlayMaskH = 0;
         }
 
         private void DestroyPenOverlay()
@@ -757,6 +764,14 @@ namespace Yuwanovo.MaskPainter
                 DestroySelectionOverlay();
                 return;
             }
+            // v0.12.6：选区数组/画布尺寸变化时必重算边（即使调用方传 false）；每次重建都清空覆盖层像素，杜绝旧线/残段。
+            if (!ReferenceEquals(_selectionOverlaySource, _selection) || _selectionOverlayMaskW != _maskW || _selectionOverlayMaskH != _maskH)
+            {
+                recomputeEdges = true;
+                _selectionOverlaySource = _selection;
+                _selectionOverlayMaskW = _maskW;
+                _selectionOverlayMaskH = _maskH;
+            }
             int size = SelectionOverlaySize;
             if (_selectionOverlay == null)
             {
@@ -772,9 +787,9 @@ namespace Yuwanovo.MaskPainter
                 recomputeEdges = true;
             }
 
+            Array.Clear(_selectionOverlayPixels, 0, _selectionOverlayPixels.Length);
             if (recomputeEdges)
             {
-                Array.Clear(_selectionOverlayPixels, 0, _selectionOverlayPixels.Length);
                 _selectionEdgeIndices.Clear();
                 for (int py = 0; py < size; py++)
                 {

@@ -691,6 +691,8 @@ namespace Yuwanovo.MaskPainter
             }
             bool snapped = false;
             float snapDist = 0f;
+            bool holeFilled = false;
+            byte[] cachedMask = null;
             if (best == null && _maskW > 0 && _maskH > 0)
             {
                 // 点击空白/边缘：在画布像素 3px 内吸附最近的 UV 三角形所属岛（避免点在线缝旁选不中）。
@@ -716,6 +718,38 @@ namespace Yuwanovo.MaskPainter
                 if (nearest > tolPx) best = null;
                 else if (best != null) { snapped = true; snapDist = nearest; }
             }
+            if (best == null && _maskW > 0 && _maskH > 0)
+            {
+                // v0.12.6：点击落在 UV 岛内部的封闭空隙（>3px 吸附范围）时，用最近岛“填实内部空隙”后的掩码判断并选中，
+                // 避免内部小片成为无法选中的死角；真正的外部空白仍不选。
+                const float holeFallbackPx = 64f;
+                float nearest = float.MaxValue;
+                UvIsland nearIsland = null;
+                for (int i = 0; i < set.islands.Count; i++)
+                {
+                    UvIsland isl = set.islands[i];
+                    for (int t = 0; t < isl.tris.Count; t++)
+                    {
+                        MaskSelection.UvTri tri = isl.tris[t];
+                        float d = MaskSelection.PointToTriangleDistancePx(p, tri.a, tri.b, tri.c, _maskW, _maskH);
+                        if (d < nearest) { nearest = d; nearIsland = isl; }
+                    }
+                }
+                if (nearIsland != null && nearest <= holeFallbackPx)
+                {
+                    int fc;
+                    byte[] fm = MaskSelection.RasterizeUvTriangles(nearIsland.tris, _maskW, _maskH, out fc);
+                    int qx = Mathf.Clamp(Mathf.FloorToInt(p.x * _maskW), 0, _maskW - 1);
+                    int qy = Mathf.Clamp(Mathf.FloorToInt(p.y * _maskH), 0, _maskH - 1);
+                    if (fm != null && fm[qy * _maskW + qx] != 0)
+                    {
+                        best = nearIsland;
+                        cachedMask = fm;
+                        holeFilled = true;
+                        snapped = false;
+                    }
+                }
+            }
             if (best == null)
             {
                 SetStatus("UV 区域选择：点击位置不在任何 UV 区域内（请点在发撮内部；空白处不选；可把识别方式切到“颜色”快速选择）。", MessageType.Info);
@@ -723,7 +757,8 @@ namespace Yuwanovo.MaskPainter
                 return;
             }
             int count;
-            byte[] result = MaskSelection.RasterizeUvTriangles(best.tris, _maskW, _maskH, out count);
+            byte[] result = cachedMask ?? MaskSelection.RasterizeUvTriangles(best.tris, _maskW, _maskH, out count);
+            count = MaskSelection.CountSelected(result);
             if (result == null || count <= 0)
             {
                 SetStatus("UV 区域选择：该 UV 区域在画布内没有可绘制像素。", MessageType.Info);
@@ -732,6 +767,7 @@ namespace Yuwanovo.MaskPainter
             }
             string detail = "UV 岛 #" + best.id + "，" + best.triangleCount + " 三角形";
             if (snapped) detail += "，吸附最近边缘 " + snapDist.ToString("0.0") + "px";
+            if (holeFilled) detail += "，内部空隙已填实";
             if (hitIslands > 1) detail += "，重叠 " + hitIslands + " 个取面积最小";
             if (set.truncated) detail += "，UV 三角形过多已截断";
             ApplyQuickSelectionResult(result, count, _quickBaseUnExpanded, _quickModeEffective, "UV 区域选择", detail, true);

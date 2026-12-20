@@ -17,7 +17,7 @@
 ![Platform](https://img.shields.io/badge/platform-Windows%2010%20x64-0ea5e9.svg)
 ![Editor-only](https://img.shields.io/badge/Editor--only-yes-8b5cf6.svg)
 ![Runtime deps](https://img.shields.io/badge/runtime%20deps-0-ffb86b.svg)
-![Version](https://img.shields.io/badge/version-v0.12.5-7c5cff.svg)
+![Version](https://img.shields.io/badge/version-v0.12.6-7c5cff.svg)
 ![GitHub](https://img.shields.io/badge/GitHub-VRChatCN--Kipfel%2FRealTimeMaskPainter-181717.svg?logo=github&logoColor=white)
 
 **[详细使用指南](USER_GUIDE.md) · [更新日志](CHANGELOG.md) · [验证报告](VALIDATION_REPORT.md) · [PSD 互通报告](PSD_CODEC_REPORT.md) · [仓库规范](AGENTS.md) · [许可审核](LICENSE_AUDIT.md)**
@@ -33,7 +33,7 @@ RealTimeMaskPainter 把这个循环搬进了 Unity 编辑器：
 - 🎯 **所画即所见**：在插件画布里画，场景模型（Scene 视图）同步实时渲染；支持 `原图 + 彩色叠加 / 仅黑白蒙版 / 原图 + 半透明叠加`，不改原材质/原贴图。
 - 🖼️ **选贴图 = 默认底图层**：在左侧“贴图”列表选一张贴图，它就出现在图层面板里作为默认底图层（缩略图=贴图、名称=贴图名），可直接画/擦/填充/变换/撤销；旧工程自动迁移；不再有独立底图叠加。
 - 🪄 **快速选择 = 发撮一键选**：贴图带 UV 网格时，用快速选择单击某一撮头发，立即按 UV 边缘选中该位置所在 UV 区域（UV 岛），直接生成可继续填充/绘制的蒙版选区；相邻发撮可区分（Shift 加选/Alt 减选），无 UV 时自动退回颜色快速选择。
-- 🎯 **UV 快速选择更好用**：UV 区域模式改为点击靶标光标（四角括号+十字准星+UV 标签，不再是大圆圈）；左栏精简（图片/PSD 说明缩短、实时预览 3 行、移除载入蒙版入口，拖入仍可用）；快速选择新增 `边缘拓补`（0–32px，默认 0，可归零），拖动时实时外扩选区并同步蚂蚁线/像素统计。
+- 🎯 **UV 快速选择更好用**：UV 区域模式改为点击靶标光标（四角括号+十字准星+UV 标签，不再是大圆圈）；左栏精简（图片/PSD 说明缩短、实时预览 3 行、移除载入蒙版入口，拖入仍可用）；快速选择新增 `边缘拓补`（0–32px，默认 0，可归零），拖动时实时外扩选区并同步蚂蚁线/像素统计；UV 岛内部空隙自动补实（无漏空/内圈蚂蚁线），覆盖层每次重绘只显示当前选区边缘。
 - 🧱 **不只是单层蒙版**：PS 式图层、分组、不透明度、26 种混合模式、**画布外像素保留不裁切**，以及多图层/分组同时自由变换。
 - 🔄 **PSD 双向互通**：纯 C# 编解码（不调用 Photoshop）；导入分组/隐藏/剪贴/调整/效果/文字缓存/智能对象缓存/蒙版，导出像素层+组+隐藏层+合并图+底图标记，并可回导验证。
 - ⚡ **为 2K/4K 贴图设计**：GPU 合成（GPU 优先 / 自动 / CPU 优先，自动回退）+ CPU 参考真值；2048² 多图层合成从秒级降到毫秒级。

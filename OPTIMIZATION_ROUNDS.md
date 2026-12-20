@@ -1,8 +1,25 @@
-# 优化与迭代记录 — v0.12.5
+# 优化与迭代记录 — v0.12.6
 
-> v0.12.4 / v0.12.3 / v0.12.2 / v0.12.1 / v0.12.0 的完整实施轮次见下方保留章节；v0.11.2 及更早的轮次记录见内部归档 `archive/OPTIMIZATION_ROUNDS_v0.11.2.md`（不随公开包分发）。本文件顶部新增 v0.12.5 轮次，下方保留 v0.12.4 / v0.12.3 / v0.12.2 / v0.12.1 / v0.12.0 记录。
+> v0.12.5 / v0.12.4 / v0.12.3 / v0.12.2 / v0.12.1 / v0.12.0 的完整实施轮次见下方保留章节；v0.11.2 及更早的轮次记录见内部归档 `archive/OPTIMIZATION_ROUNDS_v0.11.2.md`（不随公开包分发）。本文件顶部新增 v0.12.6 轮次，下方保留 v0.12.5 / v0.12.4 / v0.12.3 / v0.12.2 / v0.12.1 / v0.12.0 记录。
 >
 > 公开版说明：`archive/` 与含用户/第三方素材的截图、真实样例、PS 夹具仅保留在作者内部工作区，不随公开包分发；文中真实样例名仅用于说明验证覆盖（版权归原作者）。开源合规审核见 [LICENSE_AUDIT.md](LICENSE_AUDIT.md)。
+
+## v0.12.6 轮次（UV 选区补洞 + 覆盖层旧线修复）
+
+### A. 定位
+- 旧诊断 `V0126Diag`：选 `1_tuned_195219` 最大岛（Hair_Back `#19`，5,194 三角形，880,381 覆盖度/884,794 非零）→ 找到 **6 个封闭孔洞**（5 个 4–6px + 1 个 103px/33×11px）；孔洞中心 (0.3306,0.5103) 无任何岛覆盖、离最近 UV 边 2.2px → 纯网格 UV 空隙，不是独立/重叠岛；光栅化漏空并在图层面板/画布产生内圈蚂蚁线。点击孔中心旧版靠 3px 吸附（可选中但>3px 会死角）。
+- 覆盖层：`RebuildSelectionOverlay` 原只在 `recomputeEdges=true` 清空像素；10Hz ants tick 传 `false` 只重画旧边索引；未检测选区数组/尺寸变化；`DestroySelectionOverlay` 未清来源。
+
+### B. 实施
+- `MaskSelection`：`FillEnclosedHoles`（bbox 4-连通外部泛洪 + 扫描线栈 + 1bit visited；只把未达 128 且不可达边界的内部像素填 255；按覆盖 bbox 泛洪）；`RasterizeUvTriangles` 记录覆盖 bbox 并调用；`selectedCount=CountSelected`。
+- `SelectUvIslandAt`：直接命中 → 3px 吸附 → 最近岛（≤64px）填实掩码 fallback（`cachedMask` 复用；提示“内部空隙已填实”）；外部空白仍不选；独立/重叠岛仍直接命中（重叠取最小）。
+- `Tools.RebuildSelectionOverlay`：`_selectionOverlaySource/_selectionOverlayMaskW/H`；引用/尺寸变化强制 recompute；**每次重建 `Array.Clear`**；`DestroySelectionOverlay` 清来源；`_selectionEdgeIndices` 仅在 recompute 时重建。
+- 版本 `0.12.6`；文档/许可/测试同步。
+
+### C. 验证与结果
+- `V0126Probe` **15 项 PASS**：大岛 884,917 非零/880,548 覆盖度/0 孔洞/177ms；旧孔中心点击=大岛；空白不选；覆盖层 5 状态+快速 1..8+ants tick(false) 全部 exact（stale=0/missing=0）；归零=raw；相邻小岛相交=0；+2 填充只选区内（917,940 in/0 out）→Undo 恢复；合成环形深孔 fallback（167,529）；孔内独立岛 #101（1,681）；重叠岛 #102（1,681，取最小）。
+- 真实鼠标：大岛 880,548 像素仅外轮廓（无内圈）；+2 → 908,920 单轮廓；截图 `v0126_ui_big.png`、`v0126_ui_big_expand2.png`（内部）。
+- 生产自检 23+6 PASS；`compile_check` 0 error；控制台 0 error；用户数据恢复。
 
 ## v0.12.5 轮次（靶标光标 / 界面精简 / 边缘拓补）
 
