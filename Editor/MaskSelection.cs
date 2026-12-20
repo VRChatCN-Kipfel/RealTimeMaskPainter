@@ -830,5 +830,128 @@ namespace Yuwanovo.MaskPainter
                 pixels[i] = MaskPainterBrush.SourceOver(pixels[i], color, cov / 255f);
             }
         }
+
+        // ------------------------------------------------------------
+        // v0.12.4：UV 区域选择（按网格 UV 三角形 / UV 岛）
+        // 坐标约定与插件一致：UV (0,0)=左下，像素坐标 = uv * (width,height)（行 y = uv.y*height）。
+        // ------------------------------------------------------------
+
+        /// <summary>UV 三角形（三个顶点为 UV 坐标）。</summary>
+        public struct UvTri
+        {
+            public Vector2 a, b, c;
+            public UvTri(Vector2 a, Vector2 b, Vector2 c) { this.a = a; this.b = b; this.c = c; }
+        }
+
+        /// <summary>点是否在三角形内（含边界；UV 坐标，适合点击命中）。</summary>
+        public static bool PointInTriangle(Vector2 p, Vector2 a, Vector2 b, Vector2 c)
+        {
+            float d1 = (p.x - b.x) * (a.y - b.y) - (a.x - b.x) * (p.y - b.y);
+            float d2 = (p.x - c.x) * (b.y - c.y) - (b.x - c.x) * (p.y - c.y);
+            float d3 = (p.x - a.x) * (c.y - a.y) - (c.x - a.x) * (p.y - a.y);
+            bool neg = d1 < 0f || d2 < 0f || d3 < 0f;
+            bool pos = d1 > 0f || d2 > 0f || d3 > 0f;
+            return !(neg && pos);
+        }
+
+        private static bool PointInPixelTriangle(float px, float py, float ax, float ay, float bx, float by, float cx, float cy)
+        {
+            float d1 = (px - bx) * (ay - by) - (ax - bx) * (py - by);
+            float d2 = (px - cx) * (by - cy) - (bx - cx) * (py - cy);
+            float d3 = (px - ax) * (cy - ay) - (cx - ax) * (py - ay);
+            bool neg = d1 < 0f || d2 < 0f || d3 < 0f;
+            bool pos = d1 > 0f || d2 > 0f || d3 > 0f;
+            return !(neg && pos);
+        }
+
+        /// <summary>点到三角形最近距离（像素单位，uv→像素 = uv*(width,height)）。</summary>
+        public static float PointToTriangleDistancePx(Vector2 pUv, Vector2 aUv, Vector2 bUv, Vector2 cUv, int width, int height)
+        {
+            if (width <= 0 || height <= 0) return float.MaxValue;
+            float px = pUv.x * width, py = pUv.y * height;
+            float ax = aUv.x * width, ay = aUv.y * height;
+            float bx = bUv.x * width, by = bUv.y * height;
+            float cx = cUv.x * width, cy = cUv.y * height;
+            if (PointInPixelTriangle(px, py, ax, ay, bx, by, cx, cy)) return 0f;
+            float d = DistancePointSegment(px, py, ax, ay, bx, by);
+            d = Mathf.Min(d, DistancePointSegment(px, py, bx, by, cx, cy));
+            d = Mathf.Min(d, DistancePointSegment(px, py, cx, cy, ax, ay));
+            return d;
+        }
+
+        private static float DistancePointSegment(float px, float py, float ax, float ay, float bx, float by)
+        {
+            float dx = bx - ax, dy = by - ay;
+            float len2 = dx * dx + dy * dy;
+            if (len2 <= 1e-12f) return Mathf.Sqrt((px - ax) * (px - ax) + (py - ay) * (py - ay));
+            float t = Mathf.Clamp01(((px - ax) * dx + (py - ay) * dy) / len2);
+            float qx = ax + dx * t, qy = ay + dy * t;
+            return Mathf.Sqrt((px - qx) * (px - qx) + (py - qy) * (py - qy));
+        }
+
+        /// <summary>
+        /// 把一组 UV 三角形光栅化为画布选区覆盖度（2×2 超采样并集，抗锯齿边缘；内部共享边不会漏缝）。
+        /// 像素坐标 = uv*(width,height)；取 4 个子样本 (x+0.25/0.75, y+0.25/0.75)，覆盖率 0/64/128/191/255。
+        /// 超出画布部分自动裁剪；退化三角形跳过；返回新 byte[width*height]（无覆盖返回全 0 数组）。
+        /// </summary>
+        public static byte[] RasterizeUvTriangles(IList<UvTri> tris, int width, int height, out int selectedCount)
+        {
+            selectedCount = 0;
+            if (tris == null || width <= 0 || height <= 0) return null;
+            long total = (long)width * height;
+            if (total > int.MaxValue) return null;
+            var cover = new byte[(int)total]; // 每像素 4 位（2×2 子样本并集）
+            for (int ti = 0; ti < tris.Count; ti++)
+            {
+                UvTri t = tris[ti];
+                float ax = t.a.x * width, ay = t.a.y * height;
+                float bx = t.b.x * width, by = t.b.y * height;
+                float cx = t.c.x * width, cy = t.c.y * height;
+                if (float.IsNaN(ax) || float.IsNaN(ay) || float.IsNaN(bx) || float.IsNaN(by) || float.IsNaN(cx) || float.IsNaN(cy)) continue;
+                if (float.IsInfinity(ax) || float.IsInfinity(ay) || float.IsInfinity(bx) || float.IsInfinity(by) || float.IsInfinity(cx) || float.IsInfinity(cy)) continue;
+                float area2 = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+                if (Mathf.Abs(area2) <= 1e-6f) continue;
+                float minXf = Mathf.Min(ax, Mathf.Min(bx, cx));
+                float maxXf = Mathf.Max(ax, Mathf.Max(bx, cx));
+                float minYf = Mathf.Min(ay, Mathf.Min(by, cy));
+                float maxYf = Mathf.Max(ay, Mathf.Max(by, cy));
+                if (maxXf <= 0f || minXf >= width || maxYf <= 0f || minYf >= height) continue;
+                int x0 = Mathf.Clamp(Mathf.FloorToInt(minXf - 0.001f), 0, width - 1);
+                int x1 = Mathf.Clamp(Mathf.CeilToInt(maxXf + 0.001f) - 1, 0, width - 1);
+                int y0 = Mathf.Clamp(Mathf.FloorToInt(minYf - 0.001f), 0, height - 1);
+                int y1 = Mathf.Clamp(Mathf.CeilToInt(maxYf + 0.001f) - 1, 0, height - 1);
+                if (x0 > x1 || y0 > y1) continue;
+                for (int y = y0; y <= y1; y++)
+                {
+                    int row = y * width;
+                    for (int x = x0; x <= x1; x++)
+                    {
+                        int bits = 0;
+                        // 2×2 子样本（覆盖像素 [x,x+1]×[y,y+1]）
+                        if (PointInPixelTriangle(x + 0.25f, y + 0.25f, ax, ay, bx, by, cx, cy)) bits |= 1;
+                        if (PointInPixelTriangle(x + 0.75f, y + 0.25f, ax, ay, bx, by, cx, cy)) bits |= 2;
+                        if (PointInPixelTriangle(x + 0.25f, y + 0.75f, ax, ay, bx, by, cx, cy)) bits |= 4;
+                        if (PointInPixelTriangle(x + 0.75f, y + 0.75f, ax, ay, bx, by, cx, cy)) bits |= 8;
+                        if (bits != 0) cover[row + x] |= (byte)bits;
+                    }
+                }
+            }
+            long sum = 0;
+            for (int i = 0; i < cover.Length; i++)
+            {
+                byte bits = cover[i];
+                if (bits == 0) { cover[i] = 0; continue; }
+                int pop = 0;
+                if ((bits & 1) != 0) pop++;
+                if ((bits & 2) != 0) pop++;
+                if ((bits & 4) != 0) pop++;
+                if ((bits & 8) != 0) pop++;
+                byte v = (byte)((pop * 255 + 2) / 4);
+                cover[i] = v;
+                sum += v;
+            }
+            selectedCount = Mathf.RoundToInt(sum / 255f);
+            return cover;
+        }
     }
 }

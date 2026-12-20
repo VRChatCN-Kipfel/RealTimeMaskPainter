@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using UnityEditor;
 using UnityEngine;
@@ -30,6 +31,28 @@ namespace Yuwanovo.MaskPainter
         private Vector2 _quickLastUv;
         private bool _quickHasLastUv;
         private double _quickLastComputeTime = -10.0;
+        // v0.12.4：UV 区域快速选择（按场景网格 UV 三角形/UV 岛）。0=自动 1=仅UV区域 2=颜色
+        private int _quickUvMode;
+        private UvIslandSet _uvIslandSet;
+        private const int MaxUvSelectTriangles = 300000;
+        private const float UvSelectSnapPx = 3f;
+
+        private sealed class UvIsland
+        {
+            public int id;
+            public int triangleCount;
+            public List<MaskSelection.UvTri> tris;
+            public Vector2 uvMin;
+            public Vector2 uvMax;
+            public float areaUv;
+        }
+
+        private sealed class UvIslandSet
+        {
+            public Texture2D texture;
+            public bool truncated;
+            public readonly List<UvIsland> islands = new List<UvIsland>();
+        }
 
         // 套索
         private readonly List<Vector2> _lassoPoints = new List<Vector2>();
@@ -91,11 +114,12 @@ namespace Yuwanovo.MaskPainter
         // 选区结果合并（新建 / 加选 / 减选）——快速选择与套索共用
         // ------------------------------------------------------------
 
-        private void ApplySelectionResult(byte[] baseSelection, byte[] result, int count, int mode, string label)
+        private void ApplySelectionResult(byte[] baseSelection, byte[] result, int count, int mode, string label, string detail = null, bool hardSubtract = false)
         {
+            string detailSuffix = string.IsNullOrEmpty(detail) ? "" : "（" + detail + "）";
             if (result == null || count <= 0)
             {
-                SetStatus(label + "：没有选中像素。", MessageType.Info);
+                SetStatus(label + detailSuffix + "：没有选中像素。", MessageType.Info);
                 Repaint();
                 return;
             }
@@ -118,11 +142,16 @@ namespace Yuwanovo.MaskPainter
             {
                 if (baseSelection == null || baseSelection.Length != result.Length)
                 {
-                    SetStatus(label + "：当前没有可减选的选区。", MessageType.Info);
+                    SetStatus(label + detailSuffix + "：当前没有可减选的选区。", MessageType.Info);
                     Repaint();
                     return;
                 }
                 combined = MaskSelection.CombineSubtract((byte[])baseSelection.Clone(), result);
+                // v0.12.4：UV 区域减选时把被减区域的抗锯齿边缘也完全移除，避免相邻发撮边缘残留半透明覆盖度。
+                if (hardSubtract)
+                {
+                    for (int i = 0; i < combined.Length; i++) if (result[i] != 0) combined[i] = 0;
+                }
                 action = label + "减选";
             }
             else
@@ -134,7 +163,7 @@ namespace Yuwanovo.MaskPainter
             if (total <= 0)
             {
                 if (_hasSelection) DeselectSelection();
-                SetStatus(action + "后没有剩余选区。", MessageType.Info);
+                SetStatus(action + detailSuffix + " 后没有剩余选区。", MessageType.Info);
                 Repaint();
                 return;
             }
@@ -142,7 +171,7 @@ namespace Yuwanovo.MaskPainter
             _selectionCount = total;
             _hasSelection = true;
             RebuildSelectionOverlay(true);
-            SetStatus(action + "：" + total + " 像素。", MessageType.Info);
+            SetStatus(action + detailSuffix + "：" + total + " 像素。", MessageType.Info);
             Repaint();
         }
 
@@ -202,6 +231,28 @@ namespace Yuwanovo.MaskPainter
         private void HandleQuickSelectionMouseDown(Vector2 uv, Event e)
         {
             if (!HasValidMaskData()) return;
+            // v0.12.4：UV 区域快速选择 —— 贴图有场景网格 UV 时，单击立即选中点击处的 UV 岛（发撮）。
+            if (_quickUvMode != 2)
+            {
+                UvIslandSet uvSet = EnsureUvIslandSet();
+                if (uvSet != null && uvSet.islands.Count > 0)
+                {
+                    _quickStrokeActive = false;
+                    _quickHasLastUv = false;
+                    _quickSeeds = null;
+                    _quickModeEffective = ResolveSelectionMode(e.shift, e.alt, _quickMode);
+                    _quickBaseSelection = _hasSelection && _selection != null ? (byte[])_selection.Clone() : null;
+                    SelectUvIslandAt(uvSet, uv);
+                    return;
+                }
+                if (_quickUvMode == 1)
+                {
+                    SetStatus("UV 区域选择：当前贴图没有可用 UV 网格（请先点左侧“扫描整个场景”，或把识别方式切到“颜色”）。", MessageType.Warning);
+                    Repaint();
+                    return;
+                }
+                // 自动且无 UV 网格 → 退回颜色快速选择
+            }
             if (ReferenceCanvasPixels() == null)
             {
                 SetStatus("无法读取原始贴图像素，快速选择不可用。", MessageType.Warning);
@@ -288,6 +339,210 @@ namespace Yuwanovo.MaskPainter
             SetStatus("已取消快速选择笔画。", MessageType.Info);
             Repaint();
             return true;
+        }
+
+        // ------------------------------------------------------------
+        // v0.12.4：UV 区域快速选择（贴图有场景网格 UV 时）
+        // 数据来源：_uvRefs[targetTexture] 的网格 UV0 + 三角形（与 UV 线框同源）。
+        // UV 岛 = 同一子网格内共享网格顶点边的三角形连通分量（UV 缝合处顶点重复 → 自动分开）。
+        // 点击 → 命中 UV 岛（多岛重叠取面积最小；空白 3px 内吸附最近 UV 边缘）→ 光栅化选区（2×2 抗锯齿，内部无接缝）。
+        // ------------------------------------------------------------
+
+        private void InvalidateUvIslandSet()
+        {
+            _uvIslandSet = null;
+        }
+
+        private bool HasUvMeshRefs()
+        {
+            if (_targetTexture == null) return false;
+            List<UvSubmeshRef> refs;
+            return _uvRefs.TryGetValue(_targetTexture, out refs) && refs != null && refs.Count > 0;
+        }
+
+        private static bool IsFiniteUv(Vector2 v)
+        {
+            return !float.IsNaN(v.x) && !float.IsNaN(v.y) && !float.IsInfinity(v.x) && !float.IsInfinity(v.y);
+        }
+
+        private static void ExpandUvBounds(Vector2 v, ref Vector2 mn, ref Vector2 mx)
+        {
+            if (v.x < mn.x) mn.x = v.x;
+            if (v.y < mn.y) mn.y = v.y;
+            if (v.x > mx.x) mx.x = v.x;
+            if (v.y > mx.y) mx.y = v.y;
+        }
+
+        private static int FindTriRoot(List<int> parent, int x)
+        {
+            while (parent[x] != x)
+            {
+                parent[x] = parent[parent[x]];
+                x = parent[x];
+            }
+            return x;
+        }
+
+        private static void UnionTriSets(List<int> parent, int a, int b)
+        {
+            a = FindTriRoot(parent, a);
+            b = FindTriRoot(parent, b);
+            if (a != b) parent[b] = a;
+        }
+
+        private static void UnionTriEdge(Dictionary<long, int> edgeFirst, List<int> parent, int tid, int va, int vb)
+        {
+            int lo = Mathf.Min(va, vb);
+            int hi = Mathf.Max(va, vb);
+            long key = ((long)lo << 32) | (uint)hi;
+            int other;
+            if (edgeFirst.TryGetValue(key, out other)) UnionTriSets(parent, tid, other);
+            else edgeFirst[key] = tid;
+        }
+
+        /// <summary>构建（并缓存）当前贴图的 UV 岛数据；无网格 UV/无有效三角形时返回 null。</summary>
+        private UvIslandSet EnsureUvIslandSet()
+        {
+            if (_targetTexture == null) return null;
+            if (_uvIslandSet != null && _uvIslandSet.texture == _targetTexture) return _uvIslandSet;
+            _uvIslandSet = null;
+            List<UvSubmeshRef> refs;
+            if (!_uvRefs.TryGetValue(_targetTexture, out refs) || refs == null || refs.Count == 0) return null;
+            var set = new UvIslandSet { texture = _targetTexture };
+            int nextIslandId = 0;
+            int totalTris = 0;
+            for (int r = 0; r < refs.Count; r++)
+            {
+                Mesh mesh = refs[r].mesh;
+                if (mesh == null) continue;
+                Vector2[] uvs;
+                int[] indices;
+                try
+                {
+                    uvs = mesh.uv;
+                    indices = mesh.GetTriangles(refs[r].submesh);
+                }
+                catch (Exception) { continue; }
+                if (uvs == null || uvs.Length == 0 || indices == null || indices.Length < 3) continue;
+                var parent = new List<int>();
+                var localTris = new List<MaskSelection.UvTri>();
+                var edgeFirst = new Dictionary<long, int>();
+                for (int i = 0; i + 2 < indices.Length; i += 3)
+                {
+                    if (totalTris >= MaxUvSelectTriangles) { set.truncated = true; break; }
+                    int ia = indices[i], ib = indices[i + 1], ic = indices[i + 2];
+                    if (ia < 0 || ib < 0 || ic < 0 || ia >= uvs.Length || ib >= uvs.Length || ic >= uvs.Length) continue;
+                    Vector2 a = uvs[ia], b = uvs[ib], c = uvs[ic];
+                    if (!IsFiniteUv(a) || !IsFiniteUv(b) || !IsFiniteUv(c)) continue;
+                    float area2 = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+                    if (Mathf.Abs(area2) <= 1e-10f) continue;
+                    int tid = localTris.Count;
+                    localTris.Add(new MaskSelection.UvTri(a, b, c));
+                    parent.Add(tid);
+                    UnionTriEdge(edgeFirst, parent, tid, ia, ib);
+                    UnionTriEdge(edgeFirst, parent, tid, ib, ic);
+                    UnionTriEdge(edgeFirst, parent, tid, ic, ia);
+                    totalTris++;
+                }
+                if (localTris.Count == 0) continue;
+                var groups = new Dictionary<int, UvIsland>();
+                for (int t = 0; t < localTris.Count; t++)
+                {
+                    int root = FindTriRoot(parent, t);
+                    UvIsland island;
+                    if (!groups.TryGetValue(root, out island))
+                    {
+                        island = new UvIsland
+                        {
+                            id = nextIslandId++,
+                            tris = new List<MaskSelection.UvTri>(),
+                            uvMin = new Vector2(float.MaxValue, float.MaxValue),
+                            uvMax = new Vector2(float.MinValue, float.MinValue)
+                        };
+                        groups[root] = island;
+                    }
+                    MaskSelection.UvTri tri = localTris[t];
+                    island.tris.Add(tri);
+                    island.triangleCount++;
+                    ExpandUvBounds(tri.a, ref island.uvMin, ref island.uvMax);
+                    ExpandUvBounds(tri.b, ref island.uvMin, ref island.uvMax);
+                    ExpandUvBounds(tri.c, ref island.uvMin, ref island.uvMax);
+                    island.areaUv += Mathf.Abs((tri.b.x - tri.a.x) * (tri.c.y - tri.a.y) - (tri.b.y - tri.a.y) * (tri.c.x - tri.a.x)) * 0.5f;
+                }
+                foreach (KeyValuePair<int, UvIsland> kv in groups) set.islands.Add(kv.Value);
+                if (set.truncated) break;
+            }
+            if (set.islands.Count == 0) return null;
+            _uvIslandSet = set;
+            return set;
+        }
+
+        private void SelectUvIslandAt(UvIslandSet set, Vector2 uv)
+        {
+            if (set == null || set.islands.Count == 0) return;
+            Vector2 p = new Vector2(Mathf.Clamp01(uv.x), Mathf.Clamp01(uv.y));
+            UvIsland best = null;
+            int hitIslands = 0;
+            for (int i = 0; i < set.islands.Count; i++)
+            {
+                UvIsland isl = set.islands[i];
+                if (p.x < isl.uvMin.x - 1e-5f || p.x > isl.uvMax.x + 1e-5f || p.y < isl.uvMin.y - 1e-5f || p.y > isl.uvMax.y + 1e-5f) continue;
+                bool hit = false;
+                for (int t = 0; t < isl.tris.Count; t++)
+                {
+                    MaskSelection.UvTri tri = isl.tris[t];
+                    if (MaskSelection.PointInTriangle(p, tri.a, tri.b, tri.c)) { hit = true; break; }
+                }
+                if (!hit) continue;
+                hitIslands++;
+                if (best == null || isl.areaUv < best.areaUv) best = isl;
+            }
+            bool snapped = false;
+            float snapDist = 0f;
+            if (best == null && _maskW > 0 && _maskH > 0)
+            {
+                // 点击空白/边缘：在画布像素 3px 内吸附最近的 UV 三角形所属岛（避免点在线缝旁选不中）。
+                float tolPx = UvSelectSnapPx;
+                float padX = tolPx / _maskW;
+                float padY = tolPx / _maskH;
+                float nearest = float.MaxValue;
+                for (int i = 0; i < set.islands.Count; i++)
+                {
+                    UvIsland isl = set.islands[i];
+                    if (p.x < isl.uvMin.x - padX || p.x > isl.uvMax.x + padX || p.y < isl.uvMin.y - padY || p.y > isl.uvMax.y + padY) continue;
+                    for (int t = 0; t < isl.tris.Count; t++)
+                    {
+                        MaskSelection.UvTri tri = isl.tris[t];
+                        float d = MaskSelection.PointToTriangleDistancePx(p, tri.a, tri.b, tri.c, _maskW, _maskH);
+                        if (d < nearest)
+                        {
+                            nearest = d;
+                            best = isl;
+                        }
+                    }
+                }
+                if (nearest > tolPx) best = null;
+                else if (best != null) { snapped = true; snapDist = nearest; }
+            }
+            if (best == null)
+            {
+                SetStatus("UV 区域选择：点击位置不在任何 UV 区域内（请点在发撮内部；空白处不选；可把识别方式切到“颜色”快速选择）。", MessageType.Info);
+                Repaint();
+                return;
+            }
+            int count;
+            byte[] result = MaskSelection.RasterizeUvTriangles(best.tris, _maskW, _maskH, out count);
+            if (result == null || count <= 0)
+            {
+                SetStatus("UV 区域选择：该 UV 区域在画布内没有可绘制像素。", MessageType.Info);
+                Repaint();
+                return;
+            }
+            string detail = "UV 岛 #" + best.id + "，" + best.triangleCount + " 三角形";
+            if (snapped) detail += "，吸附最近边缘 " + snapDist.ToString("0.0") + "px";
+            if (hitIslands > 1) detail += "，重叠 " + hitIslands + " 个取面积最小";
+            if (set.truncated) detail += "，UV 三角形过多已截断";
+            ApplySelectionResult(_quickBaseSelection, result, count, _quickModeEffective, "UV 区域选择", detail, true);
         }
 
         // ------------------------------------------------------------
@@ -644,11 +899,34 @@ namespace Yuwanovo.MaskPainter
         {
             EditorGUILayout.LabelField("快速选择", EditorStyles.boldLabel);
             _quickMode = GUILayout.Toolbar(_quickMode, new[] { "新建", "加选", "减选" });
+            _quickUvMode = GUILayout.Toolbar(_quickUvMode, new[] { "自动", "UV 区域", "颜色" });
+            bool uvRefs = HasUvMeshRefs();
+            if (uvRefs)
+            {
+                EditorGUILayout.LabelField("UV 网格：可用（来自场景网格 UV0；点击发撮→按 UV 边缘选中整个 UV 区域）", EditorStyles.wordWrappedMiniLabel);
+            }
+            else
+            {
+                EditorGUILayout.LabelField("UV 网格：当前贴图未关联场景网格 UV（自动→颜色快速选择；可先点左侧“扫描整个场景”）", EditorStyles.wordWrappedMiniLabel);
+            }
+            bool useUv = _quickUvMode == 1 || (_quickUvMode == 0 && uvRefs);
+            if (useUv)
+            {
+                EditorGUILayout.LabelField("UV 区域：单击画布/贴图中的某一撮→立即选中该位置所在 UV 岛（按网格 UV 边缘，2×2 抗锯齿、区分相邻发撮）；Shift 加选 / Alt 减选；点击空白不选（3px 内吸附最近 UV 边缘）；拖动不累计。", EditorStyles.wordWrappedMiniLabel);
+            }
+            else if (_quickUvMode == 1)
+            {
+                EditorGUILayout.LabelField("UV 区域：当前贴图无 UV 网格，点击不会选中（先扫描场景/网格 UV，或切到“颜色”）。", EditorStyles.wordWrappedMiniLabel);
+            }
+            else
+            {
+                EditorGUILayout.LabelField("颜色：按住左键涂抹，自动连续选中相近颜色区域；拖得越多覆盖越广。Shift 加选 / Alt 减选（覆盖上方模式）；[ ] 调笔刷；Esc 取消当前笔画。", EditorStyles.wordWrappedMiniLabel);
+            }
             float maxR = Mathf.Clamp(Mathf.Min(_maskW, _maskH) * 0.5f, 8f, 512f);
             _quickRadiusPx = EditorGUILayout.Slider("笔刷大小(px)", _quickRadiusPx, 4f, maxR);
             _quickTolerance = Mathf.RoundToInt(EditorGUILayout.Slider("颜色容差", _quickTolerance, 0, 128));
             _quickAutoEnhance = EditorGUILayout.Toggle(new GUIContent("边缘增强", "在选区外缘加 1px 过渡覆盖度，减少锯齿（类似 PS Auto-Enhance）"), _quickAutoEnhance);
-            EditorGUILayout.LabelField("按住左键涂抹，自动连续选中相近颜色区域；拖得越多覆盖越广。Shift 加选 / Alt 减选（覆盖上方模式）；[ ] 调笔刷；Esc 取消当前笔画。", EditorStyles.wordWrappedMiniLabel);
+            if (useUv) EditorGUILayout.LabelField("笔刷大小/颜色容差/边缘增强仅“颜色”模式生效；UV 区域模式使用页面顶部“UV 网格”开关控制是否显示网格线，不影响识别。", EditorStyles.wordWrappedMiniLabel);
         }
 
         private void DrawLassoToolOptions()

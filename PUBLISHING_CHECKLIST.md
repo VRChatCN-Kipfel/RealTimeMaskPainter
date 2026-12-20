@@ -1,4 +1,4 @@
-# 开源发布检查清单（GitHub / Release）— RealTimeMaskPainter v0.12.3
+# 开源发布检查清单（GitHub / Release）— RealTimeMaskPainter v0.12.4
 
 > 配套 [LICENSE_AUDIT.md](LICENSE_AUDIT.md) / [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。发布前逐项勾选；**本机 `work/`、Unity 工程素材、真实 PSD/贴图/模型、含其内容的截图一律不进公开仓库**。
 
@@ -92,7 +92,7 @@ tmp_ps/
 - [ ] 真实 PSD/贴图/模型样例未被复制进仓库或截图；如保留样例名，已声明版权与未分发。
 - [ ] 商标声明存在（Adobe/Photoshop/PSD、Unity、Paint.NET、PhotoCraft 等）；未使用其 Logo/图标。
 - [ ] 提交信息/作者邮箱不含隐私；本机路径/用户名已脱敏。
-- [ ] Release 附件：`RealTimeMaskPainter_v0.12.3.unitypackage`、`RealTimeMaskPainter_v0.12.3.zip`、`SHA256SUMS.txt`；资产生成方式/自检说明在 README。
+- [ ] Release 附件：`RealTimeMaskPainter_v0.12.4.unitypackage`、`RealTimeMaskPainter_v0.12.4.zip`、`SHA256SUMS.txt`；资产生成方式/自检说明在 README。
 - [ ] 可选：`CONTRIBUTING.md` 要求原创/兼容 MIT、不接受 GPL 代码与未授权素材；`SECURITY.md`；Issue/PR 模板；DCO/CLA；CI 许可证扫描（`reuse`/`licensee`/`scancode` 或 GitHub Dependency Review）。
 - [ ] 可选：GitHub Release 说明链接 `LICENSE_AUDIT.md`、`THIRD_PARTY_NOTICES.md`；开启 GitHub 的 License 识别（根 `LICENSE`）。
 
@@ -103,4 +103,4 @@ tmp_ps/
 3. 每次发布重新执行本清单与 `LICENSE_AUDIT.md` 审核；版本号/日期更新。
 4. 权利人来函/归属更正：及时响应并在下一版记录。
 
-*Last updated: 2026-12-20 (v0.12.3).*
+*Last updated: 2026-12-20 (v0.12.4).*

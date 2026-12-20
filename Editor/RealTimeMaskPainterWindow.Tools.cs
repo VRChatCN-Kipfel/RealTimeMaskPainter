@@ -182,7 +182,7 @@ namespace Yuwanovo.MaskPainter
                 DrawToolButton(MaskTool.Eraser, "橡皮", "E / 橡皮擦：按住擦除当前层 alpha；Alt+左键吸色；有选区只擦选区内");
                 GUILayout.Space(4f);
                 DrawToolGroupLabel("选区");
-                DrawToolButton(MaskTool.QuickSelection, "快速选择", "Q / 快速选择：按住涂抹自动选取相近颜色区域；Shift 加选 / Alt 减选");
+            DrawToolButton(MaskTool.QuickSelection, "快速选择", "Q / 快速选择：贴图有 UV 网格时，单击发撮直接选中所在 UV 区域（UV 岛）；无 UV 时按住涂抹按颜色选取；Shift 加选 / Alt 减选");
                 DrawToolButton(MaskTool.Lasso, "套索", "L / 套索：按住自由描边，松开自动闭合成选区；Shift 加选 / Alt 减选");
                 DrawToolButton(MaskTool.Marquee, "选框", "M / 矩形·椭圆选框：拖出选区；Shift 加选 / Alt 减选");
                 DrawToolButton(MaskTool.MagicWand, "魔棒", "W / 魔棒：点击原图按颜色建立选区");

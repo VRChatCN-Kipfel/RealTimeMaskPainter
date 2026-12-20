@@ -17,7 +17,7 @@
 ![Platform](https://img.shields.io/badge/platform-Windows%2010%20x64-0ea5e9.svg)
 ![Editor-only](https://img.shields.io/badge/Editor--only-yes-8b5cf6.svg)
 ![Runtime deps](https://img.shields.io/badge/runtime%20deps-0-ffb86b.svg)
-![Version](https://img.shields.io/badge/version-v0.12.3-7c5cff.svg)
+![Version](https://img.shields.io/badge/version-v0.12.4-7c5cff.svg)
 ![GitHub](https://img.shields.io/badge/GitHub-VRChatCN--Kipfel%2FRealTimeMaskPainter-181717.svg?logo=github&logoColor=white)
 
 **[详细使用指南](USER_GUIDE.md) · [更新日志](CHANGELOG.md) · [验证报告](VALIDATION_REPORT.md) · [PSD 互通报告](PSD_CODEC_REPORT.md) · [仓库规范](AGENTS.md) · [许可审核](LICENSE_AUDIT.md)**
@@ -32,6 +32,7 @@ RealTimeMaskPainter 把这个循环搬进了 Unity 编辑器：
 
 - 🎯 **所画即所见**：在插件画布里画，场景模型（Scene 视图）同步实时渲染；支持 `原图 + 彩色叠加 / 仅黑白蒙版 / 原图 + 半透明叠加`，不改原材质/原贴图。
 - 🖼️ **选贴图 = 默认底图层**：在左侧“贴图”列表选一张贴图，它就出现在图层面板里作为默认底图层（缩略图=贴图、名称=贴图名），可直接画/擦/填充/变换/撤销；旧工程自动迁移；不再有独立底图叠加。
+- 🪄 **快速选择 = 发撮一键选**：贴图带 UV 网格时，用快速选择单击某一撮头发，立即按 UV 边缘选中该位置所在 UV 区域（UV 岛），直接生成可继续填充/绘制的蒙版选区；相邻发撮可区分（Shift 加选/Alt 减选），无 UV 时自动退回颜色快速选择。
 - 🧱 **不只是单层蒙版**：PS 式图层、分组、不透明度、26 种混合模式、**画布外像素保留不裁切**，以及多图层/分组同时自由变换。
 - 🔄 **PSD 双向互通**：纯 C# 编解码（不调用 Photoshop）；导入分组/隐藏/剪贴/调整/效果/文字缓存/智能对象缓存/蒙版，导出像素层+组+隐藏层+合并图+底图标记，并可回导验证。
 - ⚡ **为 2K/4K 贴图设计**：GPU 合成（GPU 优先 / 自动 / CPU 优先，自动回退）+ CPU 参考真值；2048² 多图层合成从秒级降到毫秒级。
@@ -50,6 +51,7 @@ RealTimeMaskPainter 把这个循环搬进了 Unity 编辑器：
 | **图片导入** | PNG/JPG（Unity 解码）+ TGA/BMP（纯 C#）；拖入/添加/设为底图；复制到工程并按 SHA-256 去重；点贴图列表→所选贴图作为默认底图层（可编辑）；空文档/设为底图→图片作为默认底图层；已有文档→图片作用于选中图层。 |
 | **自由变换** | 四角/边缩放（Shift 等比）、框外旋转（Shift 15°）、框内移动、`−90°/+90°/重置`；多图层/分组统一变换；**变换过程中画布与场景实时预览**；确认时半浮点 GPU 或 CPU 双线性重采样（alpha 预乘）。 |
 | **钢笔曲线** | 贝塞尔锚点/手柄；闭合后仍可拖动最后/重合锚点；拖动锚点/重合点拉对称手柄；拖动闭合路径任意段直接弯曲线；`Ctrl` 移动锚点、`Alt` 单侧/收回手柄、`Esc` 取消；一步撤销。 |
+| **快速选择（UV 区域/发撮）** | 贴图有场景网格 UV0 时，单击发撮→立即按 UV 边缘选中所在 UV 岛（2×2 抗锯齿、区分相邻发撮；Shift 加选 / Alt 减选；空白不选、3px 吸附）；无 UV 时自动退回颜色快速选择（按住涂抹 + 颜色容差/边缘增强）；选区可填充/绘制/渐变，绘制照常撤销。 |
 | **GPU 合成** | 自写 `Hidden/MaskPainterCompose`（Built-in，半浮点中间 RT、整数像素映射），覆盖画布预览、实时预览、导出、PSD 合并图与变换重采样；与 CPU 参考 **max ≤ 1**（预览/导出/变换）；1–8 层加速约 **22–138×**；不支持混合/超预算/异常自动回退 CPU。 |
 | **撤销预算** | 64×64 分块写时复制（tile）；默认 **100 步 / 512 MB**；超限自动淘汰最旧；≥75%/≥95% 警告条 + `清理旧撤销`；`Alt+Z` 撤销（`Ctrl+Z` 留给 Unity 场景撤销）。 |
 | **保存 / 自动保存** | `.mpmask`（MPK1 + Deflate + SHA-256、原子写 + `.bak`）；`Ctrl+S` 覆盖当前、`Ctrl+Alt+S`/`Ctrl+Shift+S` 另存为；默认 10 分钟空闲自动保存；PSD/未保存仅写恢复点（**不动原 PSD**）；下次打开底部 `恢复/忽略`。 |
