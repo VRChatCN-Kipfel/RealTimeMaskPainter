@@ -175,7 +175,7 @@ namespace Yuwanovo.MaskPainter
                 MaskLayerNode n = visible[i];
                 Color32 c;
             if (!TryGetCompositingPixel(n, cx, cy, out c) || c.a == 0) continue;
-                float op = (n.opacity / 255f) * layerOpacityScale;
+                float op = (n.opacity / 255f) * (n.fill / 255f) * layerOpacityScale;
                 if (op <= 0f) continue;
                 MaskBlend.CompositePremul(ref pr, ref pg, ref pb, ref pa,
                     c.r / 255f, c.g / 255f, c.b / 255f, c.a / 255f, op, n.blendMode);
@@ -197,7 +197,7 @@ namespace Yuwanovo.MaskPainter
                 MaskLayerNode n = visible[i];
                 Color32 c;
             if (!TryGetCompositingPixel(n, cx, cy, out c) || c.a == 0) continue;
-                float op = (n.opacity / 255f) * layerOpacityScale;
+                float op = (n.opacity / 255f) * (n.fill / 255f) * layerOpacityScale;
                 if (op <= 0f) continue;
                 MaskBlend.CompositePremul(ref pr, ref pg, ref pb, ref pa,
                     c.r / 255f, c.g / 255f, c.b / 255f, c.a / 255f, op, n.blendMode);

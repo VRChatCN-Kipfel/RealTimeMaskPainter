@@ -1,5 +1,33 @@
 # 更新日志（CHANGELOG）
 
+## v0.12.8 — 拾色器 PS 化重做 / 图层不透明度+填充滑块 / 按钮尺寸修复（2026-12-21）
+
+> 3 项指定 UI 改动：① 拾色器参照 PS 布局重做（色域+色相条、新的/当前、HSL/RGB/色号、色板/我的色号/添加色号）；② 图层面板按钮尺寸协调不裁切 + 新增不透明度/填充滑块并接入实际图层属性与实时画布；③ 保存面板“打开…/新建”加宽不裁切。`V0128` 11 项 PASS；真实鼠标拖动/点击/添加色号验证；自检 23+6 PASS；未创建 tag/Release。
+
+### 1. 拾色器（`MaskPainterColorPickerWindow.cs`，固定 780×630 逻辑像素）
+- 左侧**色域**（饱和度×明度，HSV 场 128² 纹理）+ 竖向**色相条**（PS 方向：上红→紫→蓝→青→绿→黄→红）；按住/拖动实时取色；十字标记 + 色相指示；当前 `#RRGGBB` 大字显示。
+- 右侧“新的/当前”预览、`确定`/`取消`；`HSL`（H° 0–360、S% 0–100、L% 0–100）、`RGB`（0–255）整数输入；`色号` 输入 + `输入` 按钮（#RGB/#RRGGBB；非法提示不改色）。
+- 底部默认 12 色（点击取色）、“我的色号”（最多 60，3 行×20）、“添加色号/移除色号”（重复阻止/选中可移除；EditorPrefs 持久化）；底部提示。
+- 保留既有 API：`ApplyHslValues/ApplyRgbValues/ApplyHexValue/ApplyHsvValues(新增)/AddCurrentColorToSwatches/RemoveSelectedCustomSwatch/SelectCustomSwatch/ConfirmAndClose/CancelAndClose`；修改实时作用于主窗口目标色（画笔/填充），确定提交、取消/关闭恢复；延迟 `delayCall` 开窗与关闭主窗时自动关闭调色器不变。
+- 纹理/资源在 `OnDisable` 销毁；色板/添加按钮使用默认按钮样式（禁用态清晰）。
+
+### 2. 图层面板
+- **按钮尺寸**：改用 `EditorStyles.miniButton` 统一风格；宽 `+ 图层` 58、`+ 分组` 58、`删除` 44、`解组` 44、`复制` 44（间距 2px，总 256 ≤ 264）；`miniButton.CalcSize` 实测文字+余量均小于按钮宽，实拍无裁切。
+- **不透明度/填充滑块**：名称下方两行 0–100 整数滑块（`EditorGUI.IntSlider` + `%`）；仅单选像素图层可调（分组/多选禁用）。
+  * 新增 `MaskLayerNode.fill`（0–255，默认 255）；`CloneNodeForDuplicate` 复制。
+  * **合成**：CPU `MaskDocumentCore.CompositeLayersAt/CompositeOverBaseAt` 与 GPU `MaskGpuCompositor` 均按 `opacity × fill` 缩放该层 alpha（GPU 层结构新增 `fill`，`MaskGpuIntegration` 传入；shader 不变）。
+  * **实时**：改变属性→`MarkEdited()`→预览/场景实时预览同步；一次拖动只入一条结构撤销。
+  * **撤销**：`LayerNodeState` 增加 opacity/fill/blend 的捕获与恢复（结构撤销同时修复此前未恢复 opacity/blend 的问题）；`UndoState` 增 `layerFill`；`TransformLayerSnapshot` 增 `fill`。
+  * **持久化**：`.mpmask` 的 `ProjectLayerRec` 增 `fill`，清单 `layerFillVersion=1`；旧文件缺字段按 255；PSD 导入 fill=255、导出把 fill 折算进 PSD 不透明度（保持外观；PSD 无独立 fill）。
+
+### 3. 保存面板
+- `打开…` 42→**58** 宽（高 20）；`新建` 34→**48** 宽（高 20）；间距 3px；miniButton 实测 48.4/38.0 宽，余量充足；实拍完整。
+
+### 验证
+- `V0128` **11 项 PASS**：图层不透明度/填充合成 alpha（单 128/双 64/填充 0→0）、结构撤销恢复、工程保存读取 180/90、HSV 色域取色（红/绿/蓝/灰）、HSL/RGB/Hex+非法拒绝、色号添加/持久化/重开/选择/移除、取消恢复 #FF8000、按钮文字宽度、取色画笔 fg #FF8000 命中 208 像素、图层拖动排序+撤销（3 行）。
+- 真实鼠标：拖动不透明度滑块 255→126（49%）→71（28%），画布实拍明显变暗、填充 100%；点击色域取色 → #95413F；点击默认红色块 → #E53935；点击“添加色号”→ 我的色号 +1、状态“已添加色号 #95413F（已保存到本机）”、色板显示新色；真实拖动前一次 204→126 / 153→72；截图 `v0128_ui_main2.png`、`v0128_ui_final_after.png`、`v0128_picker3.png`（内部）。
+- 生产自检 23+6 PASS（含 GPU/CPU 合成与变换对比）；编译/控制台 0 error；用户数据/EditorPrefs 恢复；窗口关闭；场景未保存。
+
 ## v0.12.7 — 界面优化与质量加固：设置移动 / 图层拖动 / PS 式调色器（2026-12-20）
 
 > 用户 3 项界面改动 + 自动优化（bug 修复、文案精简/修正、清理冗余）。`V0127` 探针：调色/图层/设置 16 项 + 选区/拓补/填充 8 项 PASS；生产自检 23+6 PASS；未创建 tag/Release。

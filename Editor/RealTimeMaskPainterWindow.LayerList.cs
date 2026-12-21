@@ -32,6 +32,10 @@ namespace Yuwanovo.MaskPainter
         }
 
         private readonly List<LayerRowInfo> _layerRows = new List<LayerRowInfo>();
+        // v0.12.8：图层不透明度/填充滑块的撤销合并（一次拖动只入栈一条）
+        private MaskLayerNode _propUndoNode;
+        private bool _propOpacityUndoPushed;
+        private bool _propFillUndoPushed;
         private Rect _layerListRect;
         private float _layerContentHeight;
         private Rect _layerScrollbarTrack;
@@ -251,26 +255,27 @@ namespace Yuwanovo.MaskPainter
             y += 22f;
 
             float bx = x;
+            GUIStyle layerButtonStyle = EditorStyles.miniButton;
             using (new EditorGUI.DisabledScope(!HasValidMaskData()))
             {
-                if (GUI.Button(new Rect(bx, y, 50f, 22f), new GUIContent("+ 图层", "新建图层（加在当前选中项上方；选中分组时加入组内）"))) AddLayer();
-                bx += 52f;
-                if (GUI.Button(new Rect(bx, y, 50f, 22f), new GUIContent("+ 分组", "把当前选中的图层/分组编入新分组；只选中一个分组时新建子分组"))) AddGroup();
-                bx += 52f;
+                if (GUI.Button(new Rect(bx, y, 58f, 22f), new GUIContent("+ 图层", "新建图层（加在当前选中项上方；选中分组时加入组内）"), layerButtonStyle)) AddLayer();
+                bx += 60f;
+                if (GUI.Button(new Rect(bx, y, 58f, 22f), new GUIContent("+ 分组", "把当前选中的图层/分组编入新分组；只选中一个分组时新建子分组"), layerButtonStyle)) AddGroup();
+                bx += 60f;
             }
             using (new EditorGUI.DisabledScope(_selectedNodes.Count == 0 || !HasValidMaskData()))
             {
-                if (GUI.Button(new Rect(bx, y, 36f, 22f), new GUIContent("删除", "删除所选图层/分组（可 Alt+Z 撤销）"))) DeleteSelected();
-                bx += 38f;
+                if (GUI.Button(new Rect(bx, y, 44f, 22f), new GUIContent("删除", "删除所选图层/分组（可 Alt+Z 撤销）"), layerButtonStyle)) DeleteSelected();
+                bx += 46f;
             }
             using (new EditorGUI.DisabledScope(!HasSelectedGroup() || !HasValidMaskData()))
             {
-                if (GUI.Button(new Rect(bx, y, 36f, 22f), new GUIContent("解组", "解散所选分组，把子层放回分组所在位置（可 Alt+Z 撤销）"))) UngroupSelected();
-                bx += 38f;
+                if (GUI.Button(new Rect(bx, y, 44f, 22f), new GUIContent("解组", "解散所选分组，把子层放回分组所在位置（可 Alt+Z 撤销）"), layerButtonStyle)) UngroupSelected();
+                bx += 46f;
             }
             using (new EditorGUI.DisabledScope(_selectedNodes.Count == 0 || !HasValidMaskData()))
             {
-                if (GUI.Button(new Rect(bx, y, 30f, 22f), new GUIContent("复制", "Ctrl+J：复制所选图层/分组（深拷贝像素，放在原项上方；可 Alt+Z 撤销）"))) DuplicateSelected();
+                if (GUI.Button(new Rect(bx, y, 44f, 22f), new GUIContent("复制", "Ctrl+J：复制所选图层/分组（深拷贝像素，放在原项上方；可 Alt+Z 撤销）"), layerButtonStyle)) DuplicateSelected();
             }
             y += 26f;
 
@@ -300,6 +305,54 @@ namespace Yuwanovo.MaskPainter
                 }
             }
             y += 24f;
+
+            // v0.12.8：图层不透明度 / 填充滑块（单选像素图层；接入合成 + 撤销）
+            MaskLayerNode propTarget = selCount == 1 && _selectedNode != null && !_selectedNode.isGroup ? _selectedNode : null;
+            if (_propUndoNode != propTarget)
+            {
+                _propUndoNode = propTarget;
+                _propOpacityUndoPushed = false;
+                _propFillUndoPushed = false;
+            }
+            if (Event.current.type == EventType.MouseUp)
+            {
+                _propOpacityUndoPushed = false;
+                _propFillUndoPushed = false;
+            }
+            using (new EditorGUI.DisabledScope(propTarget == null || !HasValidMaskData()))
+            {
+                int opPct = propTarget != null ? Mathf.RoundToInt(propTarget.opacity * 100f / 255f) : 100;
+                int nopPct = EditorGUI.IntSlider(new Rect(x + 50f, y, Mathf.Max(40f, w - 64f), 18f), opPct, 0, 100);
+                GUI.Label(new Rect(x, y + 1f, 48f, 16f), new GUIContent("不透明度", "图层不透明度 0–100%：按比例缩放该层合成 alpha；拖动实时反映到画布与场景预览；单选像素图层可调。"), EditorStyles.miniLabel);
+                GUI.Label(new Rect(x + w - 14f, y + 1f, 14f, 16f), propTarget != null ? "%" : "—", EditorStyles.miniLabel);
+                if (propTarget != null && nopPct != opPct)
+                {
+                    int nv = Mathf.Clamp(Mathf.RoundToInt(nopPct * 255f / 100f), 0, 255);
+                    if (nv != propTarget.opacity)
+                    {
+                        if (!_propOpacityUndoPushed) { PushLayerStructureUndo("调整图层不透明度"); _propOpacityUndoPushed = true; }
+                        propTarget.opacity = nv;
+                        MarkEdited();
+                    }
+                }
+                y += 20f;
+                int flPct = propTarget != null ? Mathf.RoundToInt(propTarget.fill * 100f / 255f) : 100;
+                int nflPct = EditorGUI.IntSlider(new Rect(x + 50f, y, Mathf.Max(40f, w - 64f), 18f), flPct, 0, 100);
+                GUI.Label(new Rect(x, y + 1f, 48f, 16f), new GUIContent("填充", "图层填充 0–100%：按比例缩放该层像素自身 alpha（与不透明度相乘）；拖动实时反映到画布与场景预览；单选像素图层可调。"), EditorStyles.miniLabel);
+                GUI.Label(new Rect(x + w - 14f, y + 1f, 14f, 16f), propTarget != null ? "%" : "—", EditorStyles.miniLabel);
+                if (propTarget != null && nflPct != flPct)
+                {
+                    int nv = Mathf.Clamp(Mathf.RoundToInt(nflPct * 255f / 100f), 0, 255);
+                    if (nv != propTarget.fill)
+                    {
+                        if (!_propFillUndoPushed) { PushLayerStructureUndo("调整图层填充"); _propFillUndoPushed = true; }
+                        propTarget.fill = nv;
+                        MarkEdited();
+                    }
+                }
+                y += 20f;
+            }
+            y += 4f;
 
             if (!HasValidMaskData() || _layerRoots.Count == 0)
             {

@@ -583,7 +583,8 @@ namespace Yuwanovo.MaskPainter
             var pl = new PsdLayer(n.name ?? "图层", false)
             {
                 Visible = n.visible,
-                Opacity = Mathf.Clamp(n.opacity, 0, 255),
+                // v0.12.8：PSD 不支持本插件的独立“填充”；导出时把填充折算进不透明度，保证 PSD 外观一致
+                Opacity = Mathf.Clamp(Mathf.RoundToInt(n.opacity * (n.fill / 255f)), 0, 255),
                 BlendModeKey = HostBlendToPsd(n.blendMode),
                 Left = left,
                 Top = top,

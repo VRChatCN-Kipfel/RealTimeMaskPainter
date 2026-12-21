@@ -210,6 +210,7 @@ namespace Yuwanovo.MaskPainter
                 boundsW = layer.w,
                 boundsH = layer.h,
                 layerOpacity = layer.opacity,
+                layerFill = layer.fill,
                 layerBlend = layer.blendMode,
                 label = string.IsNullOrEmpty(label) ? ("图层「" + ShortenName(layer.name, 10) + "」编辑") : label
             });

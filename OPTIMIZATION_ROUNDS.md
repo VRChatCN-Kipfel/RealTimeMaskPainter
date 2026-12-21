@@ -1,8 +1,21 @@
-# 优化与迭代记录 — v0.12.7
+# 优化与迭代记录 — v0.12.8
 
-> v0.12.6 / v0.12.5 / v0.12.4 / v0.12.3 / v0.12.2 / v0.12.1 / v0.12.0 的完整实施轮次见下方保留章节；v0.11.2 及更早的轮次记录见内部归档 `archive/OPTIMIZATION_ROUNDS_v0.11.2.md`（不随公开包分发）。本文件顶部新增 v0.12.7 轮次，下方保留 v0.12.6 / v0.12.5 / v0.12.4 / v0.12.3 / v0.12.2 / v0.12.1 / v0.12.0 记录。
+> v0.12.7 / v0.12.6 / v0.12.5 / v0.12.4 / v0.12.3 / v0.12.2 / v0.12.1 / v0.12.0 的完整实施轮次见下方保留章节；v0.11.2 及更早的轮次记录见内部归档 `archive/OPTIMIZATION_ROUNDS_v0.11.2.md`（不随公开包分发）。本文件顶部新增 v0.12.8 轮次，下方保留 v0.12.7 / v0.12.6 / v0.12.5 / v0.12.4 / v0.12.3 / v0.12.2 / v0.12.1 / v0.12.0 记录。
 >
 > 公开版说明：`archive/` 与含用户/第三方素材的截图、真实样例、PS 夹具仅保留在作者内部工作区，不随公开包分发；文中真实样例名仅用于说明验证覆盖（版权归原作者）。开源合规审核见 [LICENSE_AUDIT.md](LICENSE_AUDIT.md)。
+
+## v0.12.8 轮次（拾色器 PS 化 / 图层滑块 / 按钮尺寸）
+
+### A. 实施
+- **拾色器重写**（`MaskPainterColorPickerWindow.cs`）：固定 780×630；左侧 HSV 色域 128² 纹理 + 竖向色相条（PS 方向）；鼠标拖动更新 `_pickH/_pickS/_pickV`（`ApplyHsvValues` 与公开方法同路径）；右侧新的/当前、确定/取消、HSL/RGB/Hex 输入（`IntField`/`TextField` + 输入按钮）；底部默认 12 色 + 我的色号（3×20）、添加/移除；保留旧 API；纹理/资源 OnDisable 销毁；添加/移除按钮用默认样式。
+- **图层按钮尺寸**：统一 `EditorStyles.miniButton`；58/58/44/44/44（间距 2）；`CalcSize` 实测 50.8/50.8/38/38/38 vs 58/58/44/44/44；保存 `打开…` 58、`新建` 48（48.4/38.0）。
+- **图层不透明度/填充**：`MaskLayerNode.fill`；名称下方两行 `IntSlider` 0–100 + `%`；单选像素图层可调；`_propOpacityUndoPushed/_propFillUndoPushed` 一次拖动一条结构撤销；`MarkEdited()` 实时更新画布/场景预览。
+- **属性贯通**：CPU `MaskDocumentCore` op×fill；GPU `MaskGpuLayer.fill` + `MaskGpuIntegration` + `MaskGpuCompositor`；`LayerNodeState`/`UndoState`/`TransformLayerSnapshot` 增 fill（结构快照同时补 opacity/blend）；`CloneNodeForDuplicate` fill；`.mpmask` `ProjectLayerRec.fill` + manifest `layerFillVersion`；PSD 导出折算 opacity、导入 fill=255。
+
+### B. 验证
+- `V0128` 11 项 PASS（合成 alpha 255/128/64/0、结构撤销、工程 180/90、HSV 红绿蓝灰、HSL/RGB/Hex、色号、取消、按钮宽度、取色画笔 208px、图层拖动+撤销）。
+- 真实鼠标：拖动 opacity 255→71（28%，画布实拍变暗）、204→126（49%）；fill 153→72（28%）；点击色域→#95413F；点红块→#E53935；添加色号→custom 1/prefs/新色显示；实拍 `v0128_ui_main2.png`、`v0128_ui_final_after.png`、`v0128_picker3.png`。
+- 自检 23+6 PASS（GPU/CPU 对比 max=1）；编译/控制台 0 error。
 
 ## v0.12.7 轮次（界面优化 / PS 式调色器 / 质量加固）
 

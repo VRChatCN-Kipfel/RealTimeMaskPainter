@@ -149,7 +149,7 @@ git tag -l
 
 ## 6. 版本、发布与校验规范
 
-- **版本号**：`README.md` 标题、`CHANGELOG.md` 顶部、`VALIDATION_REPORT.md`、`LICENSE_AUDIT.md`、`OPTIMIZATION_ROUNDS.md` 同步；GitHub tag/Release 同名 `vX.Y.Z`（当前 `v0.12.7`）。`.mpmask`/PSD 格式或设置键有破坏性变化才升 minor；否则 patch。
+- **版本号**：`README.md` 标题、`CHANGELOG.md` 顶部、`VALIDATION_REPORT.md`、`LICENSE_AUDIT.md`、`OPTIMIZATION_ROUNDS.md` 同步；GitHub tag/Release 同名 `vX.Y.Z`（当前 `v0.12.8`）。`.mpmask`/PSD 格式或设置键有破坏性变化才升 minor；否则 patch。
 - **CHANGELOG**：顶部新增 `## vX.Y.Z — 标题（YYYY-MM-DD）`；列修复/新增/验证/回归/已知限制；不写本机路径/凭证/真实样例文件内容。
 - **Release assets**（固定）：
   - `RealTimeMaskPainter_vX.Y.Z.unitypackage`（含 `Editor/LICENSE.md`、`Editor/THIRD_PARTY_NOTICES.md`、`.meta`；无样例/截图/PSD/DLL）

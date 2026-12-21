@@ -1,9 +1,9 @@
-# 开源许可证审核报告 — RealTimeMaskPainter v0.12.7
+# 开源许可证审核报告 — RealTimeMaskPainter v0.12.8
 
-- 审核日期：2026-12-19 ~ 2026-12-20（v0.12.0 交付前/后复核；v0.12.1 增量复核见 §10；v0.12.2 增量复核见 §11；v0.12.3 增量复核见 §13；v0.12.4 增量复核见 §14；v0.12.5 增量复核见 §15；v0.12.6 增量复核见 §16；v0.12.7 增量复核见 §17）
-- 审核对象：`<plugin-repo>`（源码+文档）、`<delivery-package>/`、`RealTimeMaskPainter_v0.12.7.unitypackage`、`RealTimeMaskPainter_v0.12.7.zip`、开发期参考素材/工作区（`<internal-workspace>/`，不随包分发）
+- 审核日期：2026-12-19 ~ 2026-12-20（v0.12.0 交付前/后复核；v0.12.1 增量复核见 §10；v0.12.2 增量复核见 §11；v0.12.3 增量复核见 §13；v0.12.4 增量复核见 §14；v0.12.5 增量复核见 §15；v0.12.6 增量复核见 §16；v0.12.7 增量复核见 §17；v0.12.8 增量复核见 §18）
+- 审核对象：`<plugin-repo>`（源码+文档）、`<delivery-package>/`、`RealTimeMaskPainter_v0.12.8.unitypackage`、`RealTimeMaskPainter_v0.12.8.zip`、开发期参考素材/工作区（`<internal-workspace>/`，不随包分发）
 - 审核范围：第三方代码/算法/文档参考的许可证与归属；交付包中第三方代码/素材/二进制；GPL/AGPL 等 copyleft 风险；文档/截图/测试样例的版权与隐私；MIT/BSD/Apache 义务履行（版权声明、许可文本随附、NOTICE、商标）。
-- 结论：**可开源发布（低残余风险）**。未发现 GPL/AGPL 或未声明第三方代码；审核发现并已整改：交付包截图含第三方/用户美术、许可声明不完整/个别版权信息不准确、文档含本机绝对路径与内部证据、unitypackage 未随附 MIT 许可文本。整改后公开包仅含原创代码 + 文档 + 许可声明（无样例/截图/参考源码）。**v0.12.1 增量复核（§10）、v0.12.2 增量复核（§11）、v0.12.3 增量复核（§13）、v0.12.4 增量复核（§14）、v0.12.5 增量复核（§15）、v0.12.6 增量复核（§16）与 v0.12.7 增量复核（§17）：仅修改本项目原创代码与文档，未新增第三方代码/素材/依赖；PSD codec 11 文件与许可文件未改；验证截图不随公开包分发（v0.12.1 为自绘图案，v0.12.2~v0.12.7 为真实窗口实拍，仅内部证据）；结论维持“可开源发布（低残余风险）”。** 本报告为工程合规审核，不构成法律意见；商业/高风险发布建议由律师复核。
+- 结论：**可开源发布（低残余风险）**。未发现 GPL/AGPL 或未声明第三方代码；审核发现并已整改：交付包截图含第三方/用户美术、许可声明不完整/个别版权信息不准确、文档含本机绝对路径与内部证据、unitypackage 未随附 MIT 许可文本。整改后公开包仅含原创代码 + 文档 + 许可声明（无样例/截图/参考源码）。**v0.12.1 增量复核（§10）、v0.12.2 增量复核（§11）、v0.12.3 增量复核（§13）、v0.12.4 增量复核（§14）、v0.12.5 增量复核（§15）、v0.12.6 增量复核（§16）、v0.12.7 增量复核（§17）与 v0.12.8 增量复核（§18）：仅修改本项目原创代码与文档，未新增第三方代码/素材/依赖；PSD codec 11 文件与许可文件未改；验证截图不随公开包分发（v0.12.1 为自绘图案，v0.12.2~v0.12.8 为真实窗口实拍，仅内部证据）；结论维持“可开源发布（低残余风险）”。** 本报告为工程合规审核，不构成法律意见；商业/高风险发布建议由律师复核。
 
 ---
 
@@ -287,3 +287,23 @@
 - **公开 zip**：`RealTimeMaskPainter_v0.12.7.zip` — **59 条目**：`Editor/`（46 文件，无 `.meta`）+ 公开文档 11 个（README/CHANGELOG/VALIDATION_REPORT/OPTIMIZATION_ROUNDS/PSD_CODEC_REPORT/THIRD_PARTY_NOTICES/NOTICE/LICENSE/LICENSE_AUDIT/PUBLISHING_CHECKLIST/AGENTS.md）+ `.gitignore` + `RealTimeMaskPainter_v0.12.7.unitypackage`；**不含**截图/归档/内部证据清单/真实样例/参考源码/SHA256SUMS/`.meta`；zip 大小与 SHA-256 记录在 `<delivery-root>/SHA256SUMS.txt`（本审核文件位于 zip 内，不内嵌 zip 自身哈希）。
 - **公开 dist 目录**：`RealTimeMaskPainter_v0.12.7/`（`Editor/` 46 文件 + `.meta`、11 个公开文档、许可、`.gitignore`、`SHA256SUMS.txt`）；不含截图/内部证据/样例/unitypackage（包在 dist 根目录）。
 - **清理与用户数据**：`Assets/Editor/MaskPainterDev/`（全部 v0.12.7 探针/演示菜单）、`Assets/MaskPainter/Masks`（旧自检空目录）、测试产生的 autosave、临时打包脚本 `MaskPainterPackageTmp.cs`（含 `.meta`）、探针临时 `EditorPrefs`（含 `MaskPainter.v012.ColorSwatches`）已清理；用户原有 `MaskPainterProjects/`（`autosave_e1d63fe39731_1_tuned_195219.mpmask` 724,798 B：底图 `1_tuned_195219` + 空白图层 3；`autosave_b1faca977c20_1_tuned_195219.mpmask` 724,798 B；`autosave_9079566dd8f2_1.mpmask` 828,101 B 及其 `.bak`）已从测试前备份整体恢复并逐文件哈希一致；`Assets/MaskPainter/Images/白纸上的彩绘猫耳少女 doodle 拷贝.jpg` 未动；重新编译/刷新 0 error；生产自检两套重跑 PASS 后清除残留；控制台 0 error；场景未保存（标题无 `*`）；插件窗口已关闭；用户 PSD 未动；`Editor/Psd` 11 文件哈希与 v0.12.0 冻结一致；按用户要求未创建 tag/Release。
+
+---
+
+## 18. v0.12.8 增量复核与交付校验（2026-12-21）
+
+### 18.1 变更范围与许可结论
+
+- **改动文件（12 个，全部本项目原创）**：`MaskPainterColorPickerWindow.cs`（PS 布局重写：色域/色相条/新的当前/HSL/RGB/Hex/色板/我的色号/添加移除；新增 `ApplyHsvValues`；旧 API 保留）、`RealTimeMaskPainterWindow.LayerList.cs`（按钮宽度+样式、不透明度/填充滑块、撤销合并）、`RealTimeMaskPainterWindow.ColorLayers.cs`（`MaskLayerNode.fill`、复制保留 fill）、`MaskDocumentCore.cs`（CPU 合成 op×fill）、`MaskGpuCompositor.cs`/`MaskGpuIntegration.cs`（GPU 层 fill）、`RealTimeMaskPainterWindow.Undo.cs`/`RealTimeMaskPainterWindow.Transform.cs`/`RealTimeMaskPainterWindow.cs`（撤销/变换/结构快照 fill）、`RealTimeMaskPainterWindow.UX.cs`（保存栏按钮宽度、结构快照 opacity/fill/blend）、`RealTimeMaskPainterWindow.ProjectIO.cs`（fill 持久化/旧文件兼容/版本号）、`MaskPainterPsdBridge.cs`（PSD 导出折算 fill）；另同步文档并重打包。
+- **未改动**：`Editor/Psd/*.cs` 11 文件（冻结哈希保持）、`LICENSE.md`、`Editor/THIRD_PARTY_NOTICES.md`、根 `LICENSE`/`NOTICE`、`HardwareSampler.cs`、`MaskPainterSelfTest.cs`、`MaskPainterV012SelfTest.cs`、`MaskPainterBrush.cs`、`Shaders/MaskPainterCompose.shader`、`MaskSelection.cs`、`MaskPainterSettings.cs` 等；未新增第三方库/代码/素材/二进制/字体/图片随包。
+- **新代码合规**：PS 布局调色器（EditorWindow/IMGUI/Texture2D 运行时生成）、HSV 拾取、图层 fill 属性（CPU/GPU 合成、撤销、工程持久化、PSD 折算）均为本项目原创实现；未引入 GPL/AGPL 或未声明代码。
+- **截图/素材**：v0.12.8 窗口实拍（`v0128_ui_main2.png`、`v0128_ui_final_after.png`、`v0128_picker3.png` 等）含用户工程贴图/UI 文字/内部路径；**仅内部证据、不随公开包分发**。
+- **文档脱敏**：README/CHANGELOG/VALIDATION_REPORT/OPTIMIZATION_ROUNDS/LICENSE_AUDIT/PUBLISHING_CHECKLIST/AGENTS.md 已按 v0.12.8 更新；无本机绝对路径/用户名/邮箱。
+- **结论**：维持 **可开源发布（低残余风险）**；无新增合规义务。**如实声明**：真实 OS 拖拽图层排序、调色器真实键盘逐字输入、真实点击确定/取消未稳定自动化；以同一 `HandleLayerListMouse`/同一输入方法验证（VALIDATION_REPORT §0.3）；真实拖动不透明度滑块、点击色域/色块/添加色号已实拍与日志验证。
+
+### 18.2 交付校验
+
+- **unitypackage**：`RealTimeMaskPainter_v0.12.8.unitypackage` — **314,629 bytes**；SHA-256 `8AEDED27AEAEB11D4CFAB3F5D93B241E0E7533227B788BC1BC7D8925AEEE7690`；解包检查：**49 个 pathname 条目 = 46 文件 + 3 目录**（42 `.cs` + shader + asmdef + `LICENSE.md` + `THIRD_PARTY_NOTICES.md`）；无 `.psd/.png/.dll/.py/样例/截图`；46 个 asset 与 dist `Editor/` 源文件 SHA-256 逐一一致（0 mismatch）。
+- **公开 zip**：`RealTimeMaskPainter_v0.12.8.zip` — **59 条目**：`Editor/`（46 文件，无 `.meta`）+ 公开文档 11 个 + `.gitignore` + `RealTimeMaskPainter_v0.12.8.unitypackage`；**不含**截图/归档/内部证据清单/真实样例/参考源码/SHA256SUMS/`.meta`；zip 大小与 SHA-256 记录在 `<delivery-root>/SHA256SUMS.txt`（本审核文件位于 zip 内，不内嵌 zip 自身哈希）。
+- **公开 dist 目录**：`RealTimeMaskPainter_v0.12.8/`（`Editor/` 46 文件 + `.meta`、11 个公开文档、许可、`.gitignore`、`SHA256SUMS.txt`）。
+- **清理与用户数据**：`Assets/Editor/MaskPainterDev/`、`Assets/MaskPainter/Masks`、测试 autosave、`MaskPainterPackageTmp.cs`、探针临时 `EditorPrefs`（含 `MaskPainter.v012.ColorSwatches`）已清理；用户 `MaskPainterProjects/` 6 文件已恢复并哈希一致；`Assets/MaskPainter/Images/白纸上的彩绘猫耳少女 doodle 拷贝.jpg` 未动；编译/自检 0 error；场景未保存（标题无 `*`）；窗口关闭；`Editor/Psd` 11 文件哈希与 v0.12.0 冻结一致；按用户要求未创建 tag/Release。

@@ -26,6 +26,8 @@ namespace Yuwanovo.MaskPainter
             public int h;
             // v0.12.0：PSD 互通：不透明度（0..255）与混合键（PSD 4 字符键，见 MaskBlend）。
             public int opacity = 255;
+            // v0.12.8：图层填充（0..255）：按比例缩放该层像素自身 alpha（与 opacity 相乘；当前无图层样式）
+            public int fill = 255;
             public string blendMode = MaskBlend.Normal;
             // GPU 合成贴图缓存版本：像素/边界变化时递增。
             public int pixelVersion;
@@ -921,6 +923,7 @@ namespace Yuwanovo.MaskPainter
             copy.visible = src.visible;
             copy.expanded = src.expanded;
             copy.opacity = src.opacity;
+            copy.fill = src.fill;
             copy.blendMode = src.blendMode;
             copy.thumbnailDirty = true;
             if (src.isGroup)

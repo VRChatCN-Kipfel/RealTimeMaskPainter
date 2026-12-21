@@ -18,6 +18,10 @@ namespace Yuwanovo.MaskPainter
             public bool isGroup;
             public bool visible;
             public bool expanded;
+            // v0.12.8：图层属性（不透明度/填充/混合）也进入结构快照，供滑块撤销与结构撤销恢复
+            public int opacity;
+            public int fill;
+            public string blendMode;
             public List<MaskLayerNode> children;
         }
 
@@ -52,6 +56,9 @@ namespace Yuwanovo.MaskPainter
                     isGroup = n.isGroup,
                     visible = n.visible,
                     expanded = n.expanded,
+                    opacity = n.opacity,
+                    fill = n.fill,
+                    blendMode = n.blendMode,
                     children = n.isGroup && n.children != null ? new List<MaskLayerNode>(n.children) : null
                 };
                 snap.states[n] = st;
@@ -103,6 +110,9 @@ namespace Yuwanovo.MaskPainter
                 n.isGroup = st.isGroup;
                 n.visible = st.visible;
                 n.expanded = st.expanded;
+                n.opacity = st.opacity;
+                n.fill = st.fill;
+                n.blendMode = st.blendMode;
                 n.children = st.children != null ? new List<MaskLayerNode>(st.children) : null;
                 n.thumbnailDirty = true;
                 if (n.thumbnail != null)
@@ -695,8 +705,10 @@ namespace Yuwanovo.MaskPainter
             {
                 GUILayout.Label("保存 / 导出", EditorStyles.boldLabel);
                 GUILayout.FlexibleSpace();
-                if (GUILayout.Button(new GUIContent("打开…", "打开 .mpmask 工程（Ctrl+O）"), EditorStyles.miniButton, GUILayout.Width(42f), GUILayout.Height(18f))) OpenProjectDialog();
-                if (GUILayout.Button(new GUIContent("新建", "新建空白文档（1024×1024，透明底图）"), EditorStyles.miniButton, GUILayout.Width(34f), GUILayout.Height(18f))) NewBlankDocument(1024, 1024);
+                // v0.12.8：给“打开…/新建”足够宽度，避免中文/省略号被裁切
+                if (GUILayout.Button(new GUIContent("打开…", "打开 .mpmask 工程（Ctrl+O）"), EditorStyles.miniButton, GUILayout.Width(58f), GUILayout.Height(20f))) OpenProjectDialog();
+                GUILayout.Space(3f);
+                if (GUILayout.Button(new GUIContent("新建", "新建空白文档（1024×1024，透明底图）"), EditorStyles.miniButton, GUILayout.Width(48f), GUILayout.Height(20f))) NewBlankDocument(1024, 1024);
             }
             using (new EditorGUILayout.HorizontalScope())
             {

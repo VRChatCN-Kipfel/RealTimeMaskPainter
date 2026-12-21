@@ -14,6 +14,7 @@ namespace Yuwanovo.MaskPainter
         public int w;
         public int h;
         public int opacity = 255;
+        public int fill = 255;
         public string blend = MaskBlend.Normal;
         public int version;
         // v0.12.1：变换中的实时预览——按目标中心/尺寸/角度把源层逆采样后参与合成（与 Confirm 重采样同公式）。
@@ -389,7 +390,7 @@ namespace Yuwanovo.MaskPainter
                     mat.SetTexture(_IdBackdrop, current);
                     mat.SetVector(_IdLayerOrigin, new Vector4(l.x, l.y, 0f, 0f));
                     mat.SetVector(_IdLayerSize, new Vector4(l.w, l.h, 0f, 0f));
-                    mat.SetFloat(_IdOpacity, Mathf.Clamp01(l.opacity / 255f) * opacityScale);
+                mat.SetFloat(_IdOpacity, Mathf.Clamp01(l.opacity / 255f) * Mathf.Clamp01(l.fill / 255f) * opacityScale);
                     mat.SetFloat(_IdBlend, blendIds[i]);
                     mat.SetFloat(_IdUseTransform, l.useTransform ? 1f : 0f);
                     if (l.useTransform)

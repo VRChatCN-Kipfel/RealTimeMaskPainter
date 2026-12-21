@@ -57,6 +57,7 @@ namespace Yuwanovo.MaskPainter
             public Color32[] pixels;
             public int x, y, w, h;
             public int opacity = 255;
+            public int fill = 255;
             public string blend = MaskBlend.Normal;
             public bool hasPixels;
         }
@@ -92,6 +93,7 @@ namespace Yuwanovo.MaskPainter
                 layer = layer,
                 x = layer.x, y = layer.y, w = layer.w, h = layer.h,
                 opacity = layer.opacity,
+                fill = layer.fill,
                 blend = layer.blendMode,
                 hasPixels = HasLayerPixels(layer)
             };
@@ -106,6 +108,7 @@ namespace Yuwanovo.MaskPainter
             s.layer.w = s.w; s.layer.h = s.h;
             s.layer.pixels = s.pixels;
             s.layer.opacity = s.opacity;
+            s.layer.fill = s.fill;
             s.layer.blendMode = s.blend;
             s.layer.thumbnailDirty = true;
             s.layer.pixelVersion++;

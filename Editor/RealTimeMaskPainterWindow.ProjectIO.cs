@@ -15,7 +15,7 @@ namespace Yuwanovo.MaskPainter
     public sealed partial class RealTimeMaskPainterWindow
     {
         private const string ProjectMagic = "MPK1";
-        private const string AppVersionLabel = "0.12.7";
+        private const string AppVersionLabel = "0.12.8";
 
         [Serializable]
         private sealed class ProjectLayerRec
@@ -26,6 +26,8 @@ namespace Yuwanovo.MaskPainter
             public bool visible = true;
             public bool expanded = true;
             public int opacity = 255;
+            // v0.12.8：图层填充（0..255）；旧工程无此字段时按 255（满填充）读取
+            public int fill = 255;
             public string blend = "norm";
             public int x;
             public int y;
@@ -72,6 +74,8 @@ namespace Yuwanovo.MaskPainter
             public string sourcePath = "";
             public string savedAtUtc = "";
             public bool isAutosave;
+            // v0.12.8：图层填充字段版本（>=1 才读取 rec.fill；旧文件默认 0 → 255）
+            public int layerFillVersion;
             public string baseNameForRecovery = "";
             public List<ProjectLayerRec> layers = new List<ProjectLayerRec>();
         }
@@ -514,6 +518,7 @@ namespace Yuwanovo.MaskPainter
                     visible = n.visible,
                     expanded = n.expanded,
                     opacity = n.isGroup ? 255 : Mathf.Clamp(n.opacity, 0, 255),
+                    fill = n.isGroup ? 255 : Mathf.Clamp(n.fill, 0, 255),
                     blend = n.isGroup ? MaskBlend.Normal : MaskBlend.NormalizeKey(n.blendMode),
                     x = n.isGroup ? 0 : n.x,
                     y = n.isGroup ? 0 : n.y,
@@ -549,6 +554,7 @@ namespace Yuwanovo.MaskPainter
         {
             var m = new ProjectManifest();
             m.appVersion = AppVersionLabel;
+            m.layerFillVersion = 1;
             m.canvasW = _maskW;
             m.canvasH = _maskH;
             m.hasBase = _basePixels != null && _basePixels.Length == _maskW * _maskH;
@@ -794,6 +800,7 @@ namespace Yuwanovo.MaskPainter
                         visible = r.visible,
                         expanded = r.expanded,
                         opacity = Mathf.Clamp(r.opacity, 0, 255),
+                        fill = (!r.isGroup && m.layerFillVersion >= 1) ? Mathf.Clamp(r.fill, 0, 255) : 255,
                         blendMode = r.isGroup ? MaskBlend.Normal : MaskBlend.NormalizeKey(r.blend),
                         thumbnailDirty = true,
                         isBaseLayer = !r.isGroup && r.isBaseLayer

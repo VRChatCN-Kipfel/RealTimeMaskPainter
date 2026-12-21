@@ -7,7 +7,7 @@ using UnityEngine.SceneManagement;
 namespace Yuwanovo.MaskPainter
 {
     /// <summary>
-    /// 实时蒙版绘制 v0.12.7（PS 式前景/背景调色器（HSL/RGB/色号/色板）+ 设置移至顶部工具栏 + 图层拖动排序（移除上下移按钮）+ 面板文案精简；UV 区域快速选择+边缘拓补/靶标光标/内部空隙补实/覆盖层无旧线；所选贴图/图片=默认底图层可编辑、快速滑动画笔、PS 式图层、PSD 互通、变换实时预览、钢笔、撤销预算、自动保存、GPU 合成、HUD）
+    /// 实时蒙版绘制 v0.12.8（PS 式调色器（色域+色相条+HSL/RGB/色号/色板）+ 图层不透明度/填充滑块与按钮自适应 + 保存栏按钮自适应 + 图层拖动排序；UV 区域快速选择+边缘拓补/靶标光标/内部空隙补实/覆盖层无旧线；所选贴图/图片=默认底图层可编辑、快速滑动画笔、PS 式图层（填充/不透明度）、PSD 互通、变换实时预览、钢笔、撤销预算、自动保存、GPU 合成、HUD）
     /// 布局：左侧窄栏（扫描当前场景贴图 + 画笔 + 保存），右侧大画布（原图上实时画黑白蒙版）。
     /// - 贴图从"当前场景里被材质引用的 Texture2D"扫描列表里选
     /// - 黑白蒙版：RGB=黑白值，Alpha=绘制覆盖度（仅预览用，保存时输出不透明 PNG）
@@ -215,6 +215,7 @@ namespace Yuwanovo.MaskPainter
             public int boundsW;
             public int boundsH;
             public int layerOpacity = 255;
+            public int layerFill = 255;
             public string layerBlend = MaskBlend.Normal;
             public bool penSnapshot;
             public List<List<PenAnchor>> penContours;
@@ -1908,6 +1909,7 @@ namespace Yuwanovo.MaskPainter
                     target.w = state.boundsW;
                     target.h = state.boundsH;
                     target.opacity = state.layerOpacity;
+                    target.fill = state.layerFill;
                     target.blendMode = state.layerBlend;
                     target.thumbnailDirty = true;
                     target.pixelVersion++;

@@ -36,8 +36,9 @@ namespace Yuwanovo.MaskPainter
                     y = n.y,
                     w = n.w,
                     h = n.h,
-                    opacity = n.opacity,
-                    blend = n.blendMode,
+                opacity = n.opacity,
+                fill = n.fill,
+                blend = n.blendMode,
                     version = n.pixelVersion
                 });
                 float tfX, tfY, tfW, tfH, tfAngle;
