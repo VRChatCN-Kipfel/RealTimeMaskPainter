@@ -278,6 +278,21 @@ namespace Yuwanovo.MaskPainter
                 if (GUI.Button(new Rect(bx, y, 44f, 22f), new GUIContent("复制", "Ctrl+J：复制所选图层/分组（深拷贝像素，放在原项上方；可 Alt+Z 撤销）"), layerButtonStyle)) DuplicateSelected();
             }
             y += 26f;
+            // v0.12.13：向下剪切（剪贴蒙版）按钮（Ctrl+Alt+G）；第二次触发取消。
+            using (new EditorGUI.DisabledScope(!HasValidMaskData() || SelectedPixelLayerCount() == 0))
+            {
+                bool anyClip = SelectedHasClipping();
+                Color prevBg = GUI.backgroundColor;
+                if (anyClip) GUI.backgroundColor = new Color(0.24f, 0.52f, 0.92f, 1f);
+                if (GUI.Button(new Rect(x, y, 126f, 22f), new GUIContent("向下剪切", "Ctrl+Alt+G：把所选像素图层剪贴到下方最近的非剪贴图层（仅在其像素不透明处显示，Photoshop 剪贴蒙版语义）；再次触发取消。分组暂不支持用作剪贴基底。"), layerButtonStyle))
+                {
+                    GUI.backgroundColor = prevBg;
+                    ToggleClippingSelected();
+                }
+                GUI.backgroundColor = prevBg;
+            }
+            GUI.Label(new Rect(x + 132f, y + 3f, Mathf.Max(10f, w - 132f), 18f), "Ctrl+Alt+G", EditorStyles.miniLabel);
+            y += 26f;
 
             GUI.Label(new Rect(x, y + 2f, 32f, 18f), "名称", EditorStyles.miniLabel);
             Rect nameRect = new Rect(x + 36f, y, Mathf.Max(10f, w - 36f), 20f);
@@ -369,13 +384,14 @@ namespace Yuwanovo.MaskPainter
                 return;
             }
 
-            const float footerH = 46f;
+            // 两行提示在 264px 宽面板会折成 3 行；Footer 高度留足，避免最后一行被裁切。
+            const float footerH = 62f;
             float footerY = rect.yMax - footerH;
             float listH = Mathf.Max(60f, footerY - 4f - y);
             Rect listRect = new Rect(x, y, w, listH);
             DrawLayerList(listRect);
             GUI.Label(new Rect(x, footerY, w, footerH),
-                "点击选层 · Ctrl/Shift 多选 · 拖动排序 / 拖到分组上放入\n+分组 编入所选 · 解组 放回子层 · Ctrl+J 复制层 · Alt+Z 撤销 / Ctrl+Shift+Z 重做",
+                "选层 / Ctrl·Shift 多选 · 拖动排序或拖入分组 · 滚轮滚动\n向下剪切 Ctrl+Alt+G · 复制 Ctrl+J\n撤销 Alt+Z / 重做 Ctrl+Shift+Z",
                 EditorStyles.wordWrappedMiniLabel);
         }
 
@@ -389,6 +405,98 @@ namespace Yuwanovo.MaskPainter
             PushLayerStructureUndo("调整图层混合模式");
             target.blendMode = key;
             MarkEdited();
+        }
+
+        // ------------------------------------------------------------
+        // v0.12.13：向下剪切（剪贴蒙版）——真实 UI 按钮 / Ctrl+Alt+G / 探针共用同一入口
+        // ------------------------------------------------------------
+
+        private int SelectedPixelLayerCount()
+        {
+            int c = 0;
+            foreach (MaskLayerNode n in _selectedNodes) if (n != null && !n.isGroup) c++;
+            if (c == 0 && _selectedNodes.Count == 0 && _selectedNode != null && !_selectedNode.isGroup) c = 1;
+            return c;
+        }
+
+        private bool SelectedHasClipping()
+        {
+            foreach (MaskLayerNode n in _selectedNodes) if (n != null && !n.isGroup && n.clipping) return true;
+            if (_selectedNodes.Count == 0 && _selectedNode != null && !_selectedNode.isGroup && _selectedNode.clipping) return true;
+            return false;
+        }
+
+        /// <summary>
+        /// Photoshop 式“向下剪切 / 取消剪贴”：选中图层若有下方最近的非剪贴像素图层 → 设剪贴；
+        /// 已剪贴的再次触发 → 取消。最底层、分组、无可依附基底会明确提示并跳过。一次操作一条结构撤销。
+        /// </summary>
+        private void ToggleClippingSelected()
+        {
+            if (!HasValidMaskData())
+            {
+                SetStatus("向下剪切：请先打开文档并选中像素图层。", MessageType.Warning);
+                return;
+            }
+            var selected = new List<MaskLayerNode>();
+            foreach (MaskLayerNode n in _selectedNodes) if (n != null) selected.Add(n);
+            if (selected.Count == 0 && _selectedNode != null) selected.Add(_selectedNode);
+            if (selected.Count == 0 && _activeLayer != null) selected.Add(_activeLayer);
+            if (selected.Count == 0)
+            {
+                SetStatus("向下剪切：当前没有选中的图层。", MessageType.Warning);
+                return;
+            }
+            var actions = new List<KeyValuePair<MaskLayerNode, bool>>();
+            int groupSkipped = 0, noBaseSkipped = 0, onCount = 0, offCount = 0;
+            for (int i = 0; i < selected.Count; i++)
+            {
+                MaskLayerNode n = selected[i];
+                if (n == null) continue;
+                if (n.isGroup) { groupSkipped++; continue; }
+                if (n.clipping) { actions.Add(new KeyValuePair<MaskLayerNode, bool>(n, false)); offCount++; continue; }
+                MaskLayerNode b;
+                if (!TryFindClipBase(n, out b)) { noBaseSkipped++; continue; }
+                actions.Add(new KeyValuePair<MaskLayerNode, bool>(n, true)); onCount++;
+            }
+            if (actions.Count == 0)
+            {
+                string why = noBaseSkipped > 0 ? "下方没有可依附的非剪贴像素图层（最底层无法向下剪贴）" : "分组暂不支持向下剪贴（仅像素图层可用）";
+                if (groupSkipped > 0 && noBaseSkipped > 0) why = "分组暂不支持；且部分图层下方没有可依附的像素图层";
+                SetStatus("向下剪切：" + why + "。", MessageType.Warning);
+                return;
+            }
+            string label = onCount > 0 && offCount == 0 ? "向下剪贴" : (offCount > 0 && onCount == 0 ? "取消向下剪贴" : "切换向下剪贴");
+            PushLayerStructureUndo(label);
+            for (int i = 0; i < actions.Count; i++)
+            {
+                MaskLayerNode n = actions[i].Key;
+                n.clipping = actions[i].Value;
+            }
+            string msg = (onCount > 0 ? "已向下剪贴 " + onCount + " 个图层" : "已取消 " + offCount + " 个图层的向下剪贴");
+            if (onCount > 0 && offCount > 0) msg = "剪贴状态已切换：新剪贴 " + onCount + "，取消 " + offCount;
+            if (groupSkipped > 0) msg += "；分组跳过 " + groupSkipped + " 项（不支持）";
+            if (noBaseSkipped > 0) msg += "；无基底跳过 " + noBaseSkipped + " 项";
+            MarkEdited();
+            if (_layerRows.Count > 0) RebuildLayerRows();
+            SetStatus("向下剪切：" + msg + "。", groupSkipped > 0 || noBaseSkipped > 0 ? MessageType.Warning : MessageType.Info);
+            Repaint();
+        }
+
+        /// <summary>清理无基底的剪贴标记（如读入旧/异常工程；最底层剪贴无效，按普通图层处理并提示）。返回清理数量。</summary>
+        private int NormalizeClipFlags()
+        {
+            var all = new List<MaskLayerNode>();
+            CollectAllPixelLayersBottomToTop(_layerRoots, all, true);
+            MaskLayerNode lastNonClip = null;
+            int cleared = 0;
+            for (int i = 0; i < all.Count; i++)
+            {
+                MaskLayerNode n = all[i];
+                if (n == null) continue;
+                if (n.clipping && lastNonClip == null) { n.clipping = false; cleared++; }
+                if (!n.clipping) lastNonClip = n;
+            }
+            return cleared;
         }
 
         private void DrawLayerList(Rect listRect)
@@ -553,6 +661,12 @@ namespace Yuwanovo.MaskPainter
             return new Rect(t.xMax + 4f, rowRect.y + (LayerRowHeight - 20f) * 0.5f, 20f, 20f);
         }
 
+        private static Rect RowClipRect(Rect rowRect, int depth)
+        {
+            Rect e = RowEyeRect(rowRect, depth);
+            return new Rect(e.xMax + 1f, rowRect.y + (LayerRowHeight - 20f) * 0.5f, 14f, 20f);
+        }
+
         private void DrawLayerListRepaint(Event e)
         {
             EnsureLayerStyles();
@@ -617,8 +731,16 @@ namespace Yuwanovo.MaskPainter
             GUI.Label(RowEyeRect(r, row.depth), node.visible ? "●" : "○", _layerRowIconStyle);
 
             Rect eye = RowEyeRect(r, row.depth);
-            Rect nameRect = new Rect(eye.xMax + 1f, r.y, Mathf.Max(10f, r.xMax - eye.xMax - 5f), r.height);
-            GUI.Label(nameRect, ShortenName(node.name, 24), selected ? _layerNameSelectedStyle : _layerNameStyle);
+            Rect clipRect = RowClipRect(r, row.depth);
+            if (!node.isGroup && node.clipping)
+            {
+                Color oldContent = GUI.contentColor;
+                GUI.contentColor = new Color(0.60f, 0.82f, 1f, 1f);
+                GUI.Label(clipRect, new GUIContent("↳", "向下剪贴（Ctrl+Alt+G 取消）：仅在下方向下最近的非剪贴图层不透明处显示"), _layerRowIconStyle);
+                GUI.contentColor = oldContent;
+            }
+            Rect nameRect = new Rect(clipRect.xMax + 1f, r.y, Mathf.Max(10f, r.xMax - clipRect.xMax - 5f), r.height);
+            GUI.Label(nameRect, new GUIContent(ShortenName(node.name, 22), node.clipping && !node.isGroup ? "向下剪贴（剪贴蒙版）：仅在下方向下最近的非剪贴图层不透明处显示" : ""), selected ? _layerNameSelectedStyle : _layerNameStyle);
         }
 
         private void DrawLayerDropIndicator(Vector2 offset)
@@ -736,7 +858,9 @@ namespace Yuwanovo.MaskPainter
             // 滚轮
             if (e.type == EventType.ScrollWheel && _layerListRect.Contains(mouse))
             {
-                _layerScroll -= e.delta.y * LayerRowHeight * 2f;
+                // v0.12.13：Unity 的 ScrollWheel delta.y 向下为正，旧代码用 -= 把方向搞反：
+                // 列表停在顶部时向下滚反而被 clamp 在 0 → 表现为“只能拖动排序、不能向下滚动”。
+                _layerScroll += e.delta.y * LayerRowHeight * 2f;
                 ClampLayerScroll();
                 e.Use();
                 Repaint();
@@ -1070,6 +1194,7 @@ namespace Yuwanovo.MaskPainter
             _selectionAnchor = dragged[0];
             if (!_selectedNode.isGroup) _activeLayer = _selectedNode;
             if (_activeLayer == null || !ContainsNode(_layerRoots, _activeLayer)) _activeLayer = FirstLeaf(_layerRoots);
+            NormalizeClipFlags();
             MarkEdited();
         }
     }

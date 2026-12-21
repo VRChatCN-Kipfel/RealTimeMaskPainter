@@ -17,7 +17,8 @@ namespace Yuwanovo.MaskPainter.Psd
         /// <summary>
         /// Import a PSD byte buffer into the baked layer model.
         /// The caller keeps ownership of <paramref name="data"/>; the codec does not modify it.
-        /// Throws <see cref="PsdException"/> for malformed/unsupported files (e.g. PSB, 16-bit, CMYK)
+        /// Supports 8/16/32-bit RGB/Grayscale PSD; 16/32-bit channels are quantized to 8-bit RGBA and reported in Warnings.
+        /// Throws <see cref="PsdException"/> for malformed/unsupported files (e.g. PSB, CMYK, unsupported depths)
         /// and <see cref="OperationCanceledException"/> when options.Cancel returns true.
         /// </summary>
         public static PsdImportResult Import(byte[] data, PsdImportOptions options = null)

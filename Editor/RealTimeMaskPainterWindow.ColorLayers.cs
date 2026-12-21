@@ -29,6 +29,8 @@ namespace Yuwanovo.MaskPainter
             // v0.12.8：图层填充（0..255）：按比例缩放该层像素自身 alpha（与 opacity 相乘；当前无图层样式）
             public int fill = 255;
             public string blendMode = MaskBlend.Normal;
+            // v0.12.13：向下剪贴（剪贴蒙版）：仅在该层下方最近的非剪贴像素图层不透明处显示。分组不支持剪贴。
+            public bool clipping;
             // GPU 合成贴图缓存版本：像素/边界变化时递增。
             public int pixelVersion;
             public List<MaskLayerNode> children;
@@ -698,23 +700,62 @@ namespace Yuwanovo.MaskPainter
             return null;
         }
 
-        private void CollectVisibleLayersBottomToTop(List<MaskLayerNode> nodes, List<MaskLayerNode> result, bool includeTransforming)
+        /// <summary>所有像素叶（含隐藏层/隐藏分组），bottom→top；需要按层级判断可见性时用 IsLayerEffectivelyVisible。</summary>
+        private void CollectAllPixelLayersBottomToTop(List<MaskLayerNode> nodes, List<MaskLayerNode> result, bool includeTransforming)
         {
             if (nodes == null) return;
             for (int i = nodes.Count - 1; i >= 0; i--)
             {
                 MaskLayerNode n = nodes[i];
-                if (n == null || !n.visible) continue;
-                if (n.isGroup) CollectVisibleLayersBottomToTop(n.children, result, includeTransforming);
+                if (n == null) continue;
+                if (n.isGroup) CollectAllPixelLayersBottomToTop(n.children, result, includeTransforming);
                 else if (HasLayerPixels(n) && (includeTransforming || !IsTransformLayer(n))) result.Add(n);
             }
         }
 
+        /// <summary>
+        /// v0.12.13：可见合成顺序（bottom→top），带剪贴蒙版过滤：
+        /// - 剪贴层若下方存在非剪贴基底但基底被隐藏，则剪贴层也隐藏（Photoshop 语义）；
+        /// - 若下方根本没有非剪贴基底（如最底层被错误标为剪贴），按普通图层显示，避免内容消失。
+        /// </summary>
         private List<MaskLayerNode> GetVisibleLayersBottomToTop(bool includeTransforming = false)
         {
             var list = new List<MaskLayerNode>();
-            CollectVisibleLayersBottomToTop(_layerRoots, list, includeTransforming);
+            var all = new List<MaskLayerNode>();
+            CollectAllPixelLayersBottomToTop(_layerRoots, all, includeTransforming);
+            MaskLayerNode lastNonClip = null;
+            for (int i = 0; i < all.Count; i++)
+            {
+                MaskLayerNode n = all[i];
+                if (n.clipping)
+                {
+                    if (lastNonClip != null && !IsLayerEffectivelyVisible(lastNonClip)) continue;
+                    if (IsLayerEffectivelyVisible(n)) list.Add(n);
+                }
+                else
+                {
+                    lastNonClip = n;
+                    if (IsLayerEffectivelyVisible(n)) list.Add(n);
+                }
+            }
             return list;
+        }
+
+        /// <summary>剪贴基底：同一像素叶顺序中，向下最近的非剪贴层（含隐藏层；不把分组当作基底）。</summary>
+        private bool TryFindClipBase(MaskLayerNode layer, out MaskLayerNode clipBase)
+        {
+            clipBase = null;
+            if (layer == null || layer.isGroup) return false;
+            var all = new List<MaskLayerNode>();
+            CollectAllPixelLayersBottomToTop(_layerRoots, all, true);
+            int idx = all.IndexOf(layer);
+            for (int i = idx - 1; i >= 0; i--)
+            {
+                if (all[i] == null || all[i].clipping) continue;
+                clipBase = all[i];
+                return true;
+            }
+            return false;
         }
 
         private static bool IsNodeVisibleInTree(List<MaskLayerNode> nodes, MaskLayerNode target, bool ancestorVisible)
@@ -914,6 +955,7 @@ namespace Yuwanovo.MaskPainter
             }
             if (_activeLayer == null) _activeLayer = FirstLeaf(_layerRoots);
             SelectOnly(_activeLayer);
+            NormalizeClipFlags();
             MarkEdited();
         }
 
@@ -925,6 +967,7 @@ namespace Yuwanovo.MaskPainter
             copy.opacity = src.opacity;
             copy.fill = src.fill;
             copy.blendMode = src.blendMode;
+            copy.clipping = !src.isGroup && src.clipping;
             copy.thumbnailDirty = true;
             if (src.isGroup)
             {

@@ -1,5 +1,29 @@
 # 更新日志（CHANGELOG）
 
+## v0.12.13 — PSD 16/32-bit / 快捷键焦点与滚动 / 向下剪贴 / 移动工具 / 选框等边 / 设置排版（2026-12-21）
+
+> 3 轮“实现→审计→实测→再修”；`V0133V` 20 项 PASS、`V0133P` 13 项 PASS；真实 16-bit `成品海报.psd` 实测；自检 23+6 PASS；未创建 tag/Release。
+
+### 1. 改动
+- **PSD 16/32-bit 与更多结构**：`PsdReader/PsdBinary/PsdRasterizer/PsdTypes/PsdCodec/PsdBridge/PsdImportWindow`。支持 `Lr16`/`Lr32` 图层记录、16/32-bit RGB 与 Grayscale、层/蒙版/合并图 raw/RLE/ZIP/ZIP+预测（16-bit 2 字节、32-bit 4 字节预测）；16-bit `(v+128)/257`、32-bit `clamp(0..1)×255` 转 8-bit，确认窗/状态/警告明确标注“位深 → 8-bit，高精度不可恢复”；CMYK / 非法位深 / PSB 明确失败（错误原文见 VALIDATION_REPORT）。PSD 导出为剪贴层写原生 `Clipping` 标记（不预裁），重导入只裁一次。8-bit 行为不变。
+- **快捷键焦点**：根因是点击画布未释放图层名称 TextField 的键盘焦点 → `EditorGUIUtility.editingTextField` 持续 true，`ProcessWindowHotkeys` 顶部 return 挡掉所有快捷键。修复：OnGUI 左键 MouseDown 时 `BlurTextFocus()`；文本编辑时普通键/Ctrl+A/C/V/X/Z/Y 仍归文本框，Ctrl+T/Ctrl+Enter/Ctrl+Alt+G/Ctrl+0/1/Ctrl+S/O/Ctrl+Shift+I/Ctrl+D 等文档级组合键先结束编辑并生效。新增 V（移动）、Ctrl+Alt+G（向下剪切）。
+- **图层面板滚动**：修正滚轮方向（`_layerScroll += delta.y*RowHeight*2`；旧 `-=` 使顶部向下滚被 clamp 0 → 看似不能滚）；滚动条拖动/行拖动排序回归；自审发现底部提示折 3 行裁切 → footerH 46→62、文案缩短。
+- **向下剪贴（剪贴蒙版）**：`MaskLayerNode.clipping`；结构快照 + x/y、工程 `clipping`/`layerClipVersion`、复制/读入/清理；CPU 合成按下方最近非剪贴层像素 alpha 裁剪（基底隐藏→剪贴层隐藏；无基底按普通层）；GPU 自动回退 CPU；按钮/快捷键/行内 `↳`/提示；最底层/分组明确拒绝；撤销/重做、工程、PSD 原生标记。
+- **移动工具/变换**：`MaskTool.Move=9`（V）；“移动图层 / 移动组”工具选项；组模式移动所属分组全部非空像素叶；Shift 轴锁；结构撤销恢复 x/y；空层跳过；变换保持组→组内叶、单层→单层，不动其他层。
+- **选框**：Shift 拖拽=等像素宽高正方形（按像素 dx/dy 大者，边界裁剪）；不按 Shift 自由；Shift 不再加选（模式用新建/加选/减选，Alt 减选）；提示更新。
+- **设置面板**：四组卡片（保存与自动保存/导出与导入/性能·撤销·显示/视图与变换）、`labelWidth=176`、统一间距/提示、精简文案；窗口 560×620~760×1000；所有设置项、默认值、行为不变。
+- 版本 0.12.13；共 17 个生产文件改动（含 Psd 5 个）；无新增文件/第三方依赖；仍 46 文件。
+
+### 2. 验证
+- `V0133V` 20 PASS：剪贴（裁剪像素/隐藏基底/撤销重做/工程/底层与分组拒绝/GPU 回退）、移动图层/组/撤销/重做、变换组/单层目标、Shift 等边/自由/不加选、快捷键全表 + 编辑焦点、滚轮双向、滚动条拖动、行拖动排序、设置默认值。
+- `V0133P` 13 PASS：合成 16/32-bit（raw/ZIP 预测）与 16-bit 灰度像素；真实 16-bit `成品海报.psd`（预览 depth 16、3435×2160、9 根/20 叶、24 强制、警告 3 条、合成采样）；CMYK/位深 7/PSB 明确失败；60.psd 8-bit；图片拖入/显隐/工程保存读取逐字节；PSD 原生剪贴导出→重导入。
+- 真实输入：Ctrl+T、Ctrl+Enter、V、Ctrl+Alt+G、Ctrl+Alt+U、真实滚轮（scroll 0→733.6，选行 图层31→图层8）、层点击、剪贴+移动工具截图、设置截图、PSD 16-bit 确认窗截图。
+- 自检 23+6 PASS；控制台 0 error；用户 PSD/图片/autosave 保留；prefs 恢复 2 项；探针/测试文件/测试 autosave 清理。
+
+### 3. 限制（明确）
+- 16/32-bit → 8-bit 精度损失；32-bit 无 HDR 色调映射；16/32-bit RLE 无真实 PS 样本；32-bit RLE 行计数启发式；16-bit Grayscale 仅合成样本；PSB/CMYK/Lab/索引色/其他位深继续明确拒绝。
+- 剪贴：分组/组 alpha 不支持；GPU 回退 CPU；仅基底像素 alpha（不含基底 opacity/fill）；PSD 导入仍烘焙剪贴。
+- 移动工具无自动选择、跳过空层；选框 Shift 不再加选；真实自动化拖拽采样稀疏、真实 Shift 鼠标拖拽未测（合成 Event.shift 验证）；未测 16/32-bit PSD 导出；设置控件未逐项真实点击；未重跑 v0.12.12 预览 PSNR（未改预览路径）。
 ## v0.12.12 — PSD 清晰度修复：预览按缩放 1:1 / GPU 负 bbox 原点偏移 / 实时预览上限（2026-12-21）
 
 > 样本 `表情参考.psd`（1865×2052）实测：PSD 解析/图层/画布像素全分辨率且正确（base 与 PSD BaseRgba 逐字节一致；全分辨率合成 vs PSD 合并图 PSNR 57.91）；模糊来自预览渲染环节：① 画布预览纹理固定上限 768（bounds 2450×2052 → 768×643，scale 0.3135，仅 12.9% 像素）；② GPU 合成负 bbox 原点 `(int)(origin+0.5)` 截断导致整图 1px 偏移（GPU vs CPU max 255/RMSE 12.03）。已修复；`V0132V` 13 项 PASS；自检 23+6 PASS；未创建 tag/Release。

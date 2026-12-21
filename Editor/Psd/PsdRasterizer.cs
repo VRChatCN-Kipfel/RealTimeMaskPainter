@@ -61,7 +61,7 @@ namespace Yuwanovo.MaskPainter.Psd
             {
                 try
                 {
-                    s.Gray = RasterizerUtil.DecodeRawChannel(doc.Data, mask.Channel.DataOffset, mask.Channel.Length, s.ChannelW, s.ChannelH);
+                    s.Gray = RasterizerUtil.DecodeRawChannel(doc.Data, mask.Channel.DataOffset, mask.Channel.Length, s.ChannelW, s.ChannelH, doc.LayerDataDepth);
                     s.HasRaw = s.Gray != null;
                 }
                 catch (Exception e)
@@ -136,9 +136,10 @@ namespace Yuwanovo.MaskPainter.Psd
 
     internal static class RasterizerUtil
     {
-        public static byte[] DecodeRawChannel(byte[] data, int dataOffset, int channelLength, int width, int height)
+        public static byte[] DecodeRawChannel(byte[] data, int dataOffset, int channelLength, int width, int height, int depth = 8)
         {
-            int expected = checked(width * height);
+            int bps = PsdDepth.BytesPerSample(depth);
+            int expected = checked(width * height * bps);
             if (channelLength < 2) return null;
             if (dataOffset < 0 || dataOffset + 2 > data.Length) return null;
             int compression = (data[dataOffset] << 8) | data[dataOffset + 1];
@@ -153,13 +154,21 @@ namespace Yuwanovo.MaskPainter.Psd
                         var dst = new byte[expected];
                         int n = Math.Min(expected, payloadLen);
                         if (n > 0) Buffer.BlockCopy(data, payloadOff, dst, 0, n);
-                        return dst;
+                        return PsdDepth.To8Bit(dst, width, height, depth);
                     }
                 case 1:
-                    return PsdRle.DecodeStream(data, payloadOff, payloadLen, height, width);
+                    {
+                        int rowSize = width * bps;
+                        bool large = PsdDepth.LargeRleCounts(data, payloadOff, payloadLen, height, rowSize, depth);
+                        byte[] raw = PsdRle.DecodeStream(data, payloadOff, payloadLen, height, rowSize, large);
+                        return PsdDepth.To8Bit(raw, width, height, depth);
+                    }
                 case 2:
                 case 3:
-                    return PsdZip.Decompress(data, payloadOff, payloadLen, expected, compression == 3, width, height);
+                    {
+                        byte[] raw = PsdZip.Decompress(data, payloadOff, payloadLen, expected, compression == 3, width, height, depth);
+                        return PsdDepth.To8Bit(raw, width, height, depth);
+                    }
                 default:
                     throw new PsdException("Unknown channel compression type " + compression + ".");
             }
@@ -235,9 +244,15 @@ namespace Yuwanovo.MaskPainter.Psd
                 BaseTop = 0,
                 BaseRight = doc.Width,
                 BaseBottom = doc.Height,
+                SourceBitDepth = doc.Depth,
+                SourceColorMode = doc.ColorMode,
             };
             // Reader warnings are collected in doc.Warnings; merge them first.
             if (doc.Warnings != null) result.Warnings.AddRange(doc.Warnings);
+            if (doc.Depth == 16)
+                result.Warnings.Add("PSD 位深 16-bit：已按 (v+128)/257 四舍五入转换为 8-bit RGBA（全分辨率与图层保留；内部文档/导出为 8-bit，高 8 位精度不可恢复）。");
+            else if (doc.Depth == 32)
+                result.Warnings.Add("PSD 位深 32-bit 浮点：已按 clamp(0..1)×255 四舍五入量化到 8-bit RGBA（不做 HDR 色调映射/额外 gamma 转换；全分辨率与图层保留）。");
             result.ImageResources = new Dictionary<int, byte[]>(doc.Resources);
 
             var ctx = new Ctx
@@ -1276,7 +1291,7 @@ namespace Yuwanovo.MaskPainter.Psd
             if (cA == null || cA.Length <= 2 || cA.DataOffset < 0) return null;
             try
             {
-                return RasterizerUtil.DecodeRawChannel(ctx.Doc.Data, cA.DataOffset, cA.Length, w, h);
+                return RasterizerUtil.DecodeRawChannel(ctx.Doc.Data, cA.DataOffset, cA.Length, w, h, ctx.Doc.LayerDataDepth);
             }
             catch { return null; }
         }
@@ -1331,7 +1346,7 @@ namespace Yuwanovo.MaskPainter.Psd
             if (ch.DataOffset < 0 || ch.Length < 2) return null;
             try
             {
-                return RasterizerUtil.DecodeRawChannel(ctx.Doc.Data, ch.DataOffset, ch.Length, w, h);
+                return RasterizerUtil.DecodeRawChannel(ctx.Doc.Data, ch.DataOffset, ch.Length, w, h, ctx.Doc.LayerDataDepth);
             }
             catch (Exception e)
             {

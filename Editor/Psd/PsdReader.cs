@@ -1,7 +1,7 @@
 // PSD binary reader: header, image resources, Layer and Mask Information (records, masks,
 // tagged blocks, raw/RLE/ZIP channels), merged composite image data.
-// 8-bit RGB / RGBA (and 8-bit Grayscale mapped to RGB) PSD files. PSB (version 2) is detected
-// and rejected with a clear message.
+// 8/16/32-bit RGB / Grayscale PSD files (grayscale mapped to RGB). 16-bit layers are read from
+// Lr16; 32-bit layers from Lr32. PSB (version 2) is detected and rejected with a clear message.
 using System;
 using System.Collections.Generic;
 using System.Text;
@@ -96,6 +96,7 @@ namespace Yuwanovo.MaskPainter.Psd
     internal sealed class RawDocument
     {
         public int Version, Width, Height, Channels, Depth, ColorMode;
+        public int LayerDataDepth = 8; // 16/32 when layer info lives in Lr16/Lr32; 8 otherwise
         public byte[] Data;
         public readonly Dictionary<int, byte[]> Resources = new Dictionary<int, byte[]>();
         public readonly List<KeyValuePair<int, byte[]>> ResourceList = new List<KeyValuePair<int, byte[]>>();
@@ -134,12 +135,13 @@ namespace Yuwanovo.MaskPainter.Psd
             doc.Width = (int)Math.Min(r.ReadU32(), int.MaxValue);
             doc.Depth = r.ReadU16();
             doc.ColorMode = r.ReadU16();
+            doc.LayerDataDepth = doc.Depth;
             if (doc.Width <= 0 || doc.Height <= 0 || doc.Width > 30000 || doc.Height > 30000)
                 throw new PsdException("Invalid PSD dimensions " + doc.Width + "x" + doc.Height + ".");
-            if (doc.Depth != 8)
-                throw new PsdException("Unsupported PSD bit depth " + doc.Depth + "; only 8-bit PSD files are supported.");
+            if (doc.Depth != 8 && doc.Depth != 16 && doc.Depth != 32)
+                throw new PsdException("Unsupported PSD bit depth " + doc.Depth + "; supported bit depths are 8, 16 and 32 (RGB or Grayscale).");
             if (doc.ColorMode != 3 && doc.ColorMode != 1)
-                throw new PsdException("Unsupported PSD color mode " + doc.ColorMode + " (" + ColorModeName(doc.ColorMode) + "); only RGB and Grayscale 8-bit PSD files are supported.");
+                throw new PsdException("Unsupported PSD color mode " + doc.ColorMode + " (" + ColorModeName(doc.ColorMode) + "); only RGB and Grayscale PSD (8/16/32-bit) are supported.");
             if (doc.ColorMode == 3 && doc.Channels < 3)
                 throw new PsdException("RGB PSD has only " + doc.Channels + " channels.");
 
@@ -284,7 +286,56 @@ namespace Yuwanovo.MaskPainter.Psd
                 var li = lm.Slice((int)layerInfoLen);
                 ParseLayerInfo(li, doc, warnings);
             }
-            // Global layer mask info + global tagged blocks are not needed.
+            // Global layer mask info.
+            if (lm.Remaining >= 4)
+            {
+                uint globalMaskLen = lm.ReadU32();
+                if (globalMaskLen > lm.Remaining) globalMaskLen = (uint)lm.Remaining;
+                lm.Skip((int)globalMaskLen);
+            }
+            // Global additional layer info blocks: Lr16/Lr32 contain layer records for 16/32-bit docs.
+            int guard = 0;
+            while (lm.Remaining >= 12 && guard++ < 100000)
+            {
+                // Blocks may be padded to 4 bytes (zeros); skip up to 3 zero bytes to the next 8BIM/8B64.
+                int pad = 0;
+                while (lm.Remaining >= 12 && pad < 3)
+                {
+                    int p = lm.Pos;
+                    if ((lm.Data[p] == (byte)'8' && lm.Data[p + 1] == (byte)'B' && lm.Data[p + 2] == (byte)'I' && lm.Data[p + 3] == (byte)'M') ||
+                        (lm.Data[p] == (byte)'8' && lm.Data[p + 1] == (byte)'B' && lm.Data[p + 2] == (byte)'6' && lm.Data[p + 3] == (byte)'4'))
+                        break;
+                    if (lm.Data[p] != 0) break;
+                    lm.Skip(1);
+                    pad++;
+                }
+                if (lm.Remaining < 12) break;
+                string sig = lm.ReadAscii(4);
+                if (sig != "8BIM" && sig != "8B64")
+                {
+                    warnings.Add("层与蒙版信息尾部有无法识别的数据块（已停止解析后续 tagged blocks）。");
+                    break;
+                }
+                string key = lm.ReadAscii(4);
+                uint lenU = lm.ReadU32();
+                int len = (int)Math.Min(lenU, (uint)lm.Remaining);
+                if ((key == "Lr16" || key == "Lr32") && len > 0)
+                {
+                    var block = lm.Slice(len);
+                    int blockDepth = key == "Lr16" ? 16 : 32;
+                    // Lr16/Lr32 is the authoritative layer info for this depth; discard any stub parsed above.
+                    doc.Roots.Clear();
+                    doc.AllLayers.Clear();
+                    doc.LayerDataDepth = blockDepth;
+                    ParseLayerInfo(block, doc, warnings);
+                    if (doc.Depth != blockDepth)
+                        warnings.Add("文档头位深 " + doc.Depth + "-bit，但图层位于 " + key + "（" + blockDepth + "-bit）；已按 " + blockDepth + "-bit 解码图层。");
+                }
+                else
+                {
+                    lm.Skip(len);
+                }
+            }
         }
 
         private sealed class RecordBuild
@@ -719,7 +770,9 @@ namespace Yuwanovo.MaskPainter.Psd
             int compression = r.ReadU16();
             int channels = doc.Channels;
             int w = doc.Width, h = doc.Height;
-            int rowSize = w;
+            int depth = doc.Depth;
+            int bps = PsdDepth.BytesPerSample(depth);
+            int rowSize = checked(w * bps);
             int rowCount = h * channels;
             int expected = checked(rowCount * rowSize);
             byte[] planar;
@@ -732,11 +785,12 @@ namespace Yuwanovo.MaskPainter.Psd
             }
             else if (compression == 1)
             {
-                planar = PsdRle.DecodeStream(r.Data, r.Pos, r.Remaining, rowCount, rowSize);
+                bool large = PsdDepth.LargeRleCounts(r.Data, r.Pos, r.Remaining, rowCount, rowSize, depth);
+                planar = PsdRle.DecodeStream(r.Data, r.Pos, r.Remaining, rowCount, rowSize, large);
             }
             else if (compression == 2 || compression == 3)
             {
-                planar = PsdZip.Decompress(r.Data, r.Pos, r.Remaining, expected, compression == 3, w, rowCount);
+                planar = PsdZip.Decompress(r.Data, r.Pos, r.Remaining, expected, compression == 3, w, rowCount, depth);
             }
             else
             {
@@ -748,17 +802,18 @@ namespace Yuwanovo.MaskPainter.Psd
             bool hasAlpha = rgb ? channels >= 4 : channels >= 2;
             var rgba = new byte[w * h * 4];
             // Channel planes are stored in order: R, G, B [, A] (or Gray [, A]).
-            int planeSize = w * h;
+            int planeSize = checked(w * h * bps);
             if (rgb)
             {
                 int rp = 0, gp = planeSize, bp = planeSize * 2;
                 int ap = hasAlpha ? planeSize * 3 : -1;
                 for (int i = 0, n = w * h; i < n; i++)
                 {
-                    rgba[i * 4] = planar[rp + i];
-                    rgba[i * 4 + 1] = planar[gp + i];
-                    rgba[i * 4 + 2] = planar[bp + i];
-                    rgba[i * 4 + 3] = ap >= 0 ? planar[ap + i] : (byte)255;
+                    int o = i * bps;
+                    rgba[i * 4] = PsdDepth.ToByte(planar, rp + o, depth);
+                    rgba[i * 4 + 1] = PsdDepth.ToByte(planar, gp + o, depth);
+                    rgba[i * 4 + 2] = PsdDepth.ToByte(planar, bp + o, depth);
+                    rgba[i * 4 + 3] = ap >= 0 ? PsdDepth.ToByte(planar, ap + o, depth) : (byte)255;
                 }
             }
             else
@@ -767,9 +822,9 @@ namespace Yuwanovo.MaskPainter.Psd
                 int ap = hasAlpha ? planeSize : -1;
                 for (int i = 0, n = w * h; i < n; i++)
                 {
-                    byte g = planar[gp + i];
+                    byte g = PsdDepth.ToByte(planar, gp + i * bps, depth);
                     rgba[i * 4] = g; rgba[i * 4 + 1] = g; rgba[i * 4 + 2] = g;
-                    rgba[i * 4 + 3] = ap >= 0 ? planar[ap + i] : (byte)255;
+                    rgba[i * 4 + 3] = ap >= 0 ? PsdDepth.ToByte(planar, ap + i * bps, depth) : (byte)255;
                 }
             }
             if (hasAlpha && doc.LayerCountNegative)

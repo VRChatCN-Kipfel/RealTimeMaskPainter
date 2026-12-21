@@ -100,6 +100,7 @@ namespace Yuwanovo.MaskPainter
 
         private void ResetSelectionToolState()
         {
+            CancelMoveGesture();
             _quickStrokeActive = false;
             _quickHasLastUv = false;
             _quickSeeds = null;

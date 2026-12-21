@@ -17,7 +17,7 @@
 ![Platform](https://img.shields.io/badge/platform-Windows%2010%20x64-0ea5e9.svg)
 ![Editor-only](https://img.shields.io/badge/Editor--only-yes-8b5cf6.svg)
 ![Runtime deps](https://img.shields.io/badge/runtime%20deps-0-ffb86b.svg)
-![Version](https://img.shields.io/badge/version-v0.12.12-7c5cff.svg)
+![Version](https://img.shields.io/badge/version-v0.12.13-7c5cff.svg)
 ![GitHub](https://img.shields.io/badge/GitHub-VRChatCN--Kipfel%2FRealTimeMaskPainter-181717.svg?logo=github&logoColor=white)
 
 **[详细使用指南](USER_GUIDE.md) · [更新日志](CHANGELOG.md) · [验证报告](VALIDATION_REPORT.md) · [PSD 互通报告](PSD_CODEC_REPORT.md) · [仓库规范](AGENTS.md) · [许可审核](LICENSE_AUDIT.md)**
@@ -40,6 +40,7 @@ RealTimeMaskPainter 把这个循环搬进了 Unity 编辑器：
 - 🖼️ **拖入图片=独立图层 + WEBP/TIFF 等多格式**：已有工程时从资源管理器拖入图片会新增顶层独立图层（不再合并/覆盖当前选中层；空工程仍以图片新建工程）；新增 Windows WIC 解码，支持 PNG/APNG、JPG、TGA、BMP、GIF、WEBP（有损/无损）、TIFF、ICO、HEIC/HEIF、AVIF、JXL 等；不支持的格式给出明确提示，非原生格式转存 PNG 资源。
 - 📂 **“打开…”支持 PSD / PSD 导入不再依赖预选底图**：保存栏“打开…”/Ctrl+O 现在可直接选择 `.psd/.psb` 进入分层烘焙导入（不再误报“打开工程失败”）；PSD 追加不要求先选底图，无底图/新建图层均可；扁平化（0 图层记录）PSD 用合并合成图兜底为底图或 `PSD 合成` 图层；CMYK/空 PSD/坏文件给出明确失败原因。
 - 🔍 **PSD 清晰度修复**：画布预览不再固定 768——按当前缩放以物理屏幕像素采样（长边 ≥768、≤4096，100% 及以上 1:1 源像素；缩放/窗口变化 100ms 防抖重建；超限时工具栏显示降采样倍率）；修复 GPU 合成在负 bbox 原点时的 1px 偏移（文字/边缘不再偏软）；实时预览上限 1024→4096。样本 `表情参考.psd` 预览 PSNR 24.57→99.00、GPU/CPU 最大差 255→1。
+- 🆕 **v0.12.13 七项迭代**：PSD 支持 16/32-bit RGB/Grayscale（`Lr16/Lr32`、raw/RLE/ZIP+预测；转 8-bit 明示精度损失；CMYK/PSB/非法位深明确失败）；修复图层名输入框抢占焦点导致快捷键失效（Ctrl+T/Ctrl+Enter 等）；修复图层面板滚轮方向（可上下滚动，保留拖动排序/滚动条）；新增**向下剪切（剪贴蒙版）Ctrl+Alt+G**（CPU 合成、GPU 回退、撤销/工程/PSD 原生标记、↳ 标记）；新增**移动工具 V**（移动图层/移动组，Shift 轴锁）；**选框 Shift 拖拽=等像素等边正方形**（不再加选）；设置面板卡片分组排版。
 - 🧱 **不只是单层蒙版**：PS 式图层、分组、不透明度、26 种混合模式、**画布外像素保留不裁切**，以及多图层/分组同时自由变换。
 - 🔄 **PSD 双向互通**：纯 C# 编解码（不调用 Photoshop）；导入分组/隐藏/剪贴/调整/效果/文字缓存/智能对象缓存/蒙版，导出像素层+组+隐藏层+合并图+底图标记，并可回导验证。
 - ⚡ **为 2K/4K 贴图设计**：GPU 合成（GPU 优先 / 自动 / CPU 优先，自动回退）+ CPU 参考真值；2048² 多图层合成从秒级降到毫秒级。

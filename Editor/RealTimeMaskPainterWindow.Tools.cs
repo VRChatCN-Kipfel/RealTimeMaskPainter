@@ -17,7 +17,9 @@ namespace Yuwanovo.MaskPainter
             Gradient = 5,
             MagicWand = 6,
             Pen = 7,
-            Eyedropper = 8
+            Eyedropper = 8,
+            // v0.12.13：移动工具（移动图层 / 移动组）
+            Move = 9
         }
 
         private enum PenDragKind
@@ -49,6 +51,14 @@ namespace Yuwanovo.MaskPainter
         private const float PenSegmentHitPixels = 6f;
 
         private MaskTool _tool = MaskTool.Brush;
+        // v0.12.13：移动工具状态。0=移动图层（仅选中/激活像素层），1=移动组（所选/激活项所属分组，整组移动）。
+        private int _moveTargetMode;
+        private bool _moveCandidate;
+        private bool _moveActive;
+        private Vector2 _moveStartMouse;
+        private readonly List<MaskLayerNode> _moveLayers = new List<MaskLayerNode>();
+        private readonly List<Vector2Int> _moveStartPositions = new List<Vector2Int>();
+        private string _moveLabel = "移动图层";
         private int _wandTolerance = 32;
         private bool _wandContiguous = true;
         private bool _wandAntiAlias = true;
@@ -187,6 +197,9 @@ namespace Yuwanovo.MaskPainter
             using (new EditorGUILayout.VerticalScope())
             {
                 GUILayout.Space(2f);
+                DrawToolGroupLabel("移动");
+                DrawToolButton(MaskTool.Move, "移动", "V / 移动：拖动移动所选内容（工具选项可切换“移动图层”/“移动组”）；只影响目标图层，不误动其他图层；可 Alt+Z 撤销");
+                GUILayout.Space(4f);
                 DrawToolGroupLabel("绘制");
                 DrawToolButton(MaskTool.Brush, "画笔", "B / 画笔：前景色绘制；Shift+左键用背景色；Alt+左键吸色；有选区只画选区内");
                 DrawToolButton(MaskTool.Eraser, "橡皮", "E / 橡皮擦：按住擦除当前层 alpha；Alt+左键吸色；有选区只擦选区内");
@@ -194,7 +207,7 @@ namespace Yuwanovo.MaskPainter
                 DrawToolGroupLabel("选区");
             DrawToolButton(MaskTool.QuickSelection, "快速选择", "Q / 快速选择：贴图有 UV 网格时，单击发撮直接选中所在 UV 区域（UV 岛）；无 UV 时按住涂抹按颜色选取；Shift 加选 / Alt 减选");
                 DrawToolButton(MaskTool.Lasso, "套索", "L / 套索：按住自由描边，松开自动闭合成选区；Shift 加选 / Alt 减选");
-                DrawToolButton(MaskTool.Marquee, "选框", "M / 矩形·椭圆选框：拖出选区；Shift 加选 / Alt 减选");
+                DrawToolButton(MaskTool.Marquee, "选框", "M / 矩形·椭圆选框：拖出选区；Shift 拖拽=等边正方形（像素等宽高）；Alt 减选；新建/加选/减选用工具选项");
                 DrawToolButton(MaskTool.MagicWand, "魔棒", "W / 魔棒：点击原图按颜色建立选区");
                 DrawToolButton(MaskTool.Pen, "钢笔", "P / 钢笔：贝塞尔路径转选区");
                 GUILayout.Space(4f);
@@ -236,6 +249,176 @@ namespace Yuwanovo.MaskPainter
             _hasLastUv = false;
             ResetPenDrag();
             Repaint();
+        }
+
+        // ------------------------------------------------------------
+        // v0.12.13：移动工具（移动图层 / 移动组）
+        // 只移动明确目标；组模式递归移动组内全部像素叶子，不会误动未选中的其他图层/分组。
+        // ------------------------------------------------------------
+
+        private void DrawMoveToolOptions()
+        {
+            EditorGUILayout.LabelField("移动工具", EditorStyles.boldLabel);
+            _moveTargetMode = GUILayout.Toolbar(_moveTargetMode, new[] { "移动图层", "移动组" });
+            if (_moveTargetMode == 0)
+                EditorGUILayout.LabelField("移动图层：拖动只移动当前选中的像素图层（多选则一起移动）；分组不会被单层移动带动，其他图层不动。", EditorStyles.wordWrappedMiniLabel);
+            else
+                EditorGUILayout.LabelField("移动组：选中分组→整组移动；选中组内像素层→移动其所在分组；选中根层→只移动该层。只动目标组内像素图层。", EditorStyles.wordWrappedMiniLabel);
+            if (_activeLayer != null)
+                EditorGUILayout.LabelField("当前层：" + ShortenName(_activeLayer.name, 18) + (_moveTargetMode == 1 ? "（按所属分组解析）" : ""), EditorStyles.miniLabel);
+            EditorGUILayout.LabelField("按住左键在画布拖动；Shift 拖动=仅水平/垂直；Alt+Z 撤销。", EditorStyles.wordWrappedMiniLabel);
+        }
+
+        private MaskLayerNode FindParentGroupRec(List<MaskLayerNode> nodes, MaskLayerNode target, MaskLayerNode parent)
+        {
+            if (nodes == null) return null;
+            for (int i = 0; i < nodes.Count; i++)
+            {
+                MaskLayerNode n = nodes[i];
+                if (n == null) continue;
+                if (n == target) return parent;
+                if (n.isGroup && n.children != null)
+                {
+                    MaskLayerNode r = FindParentGroupRec(n.children, target, n);
+                    if (r != null) return r;
+                }
+            }
+            return null;
+        }
+
+        private void CollectMoveLeaves(MaskLayerNode n, List<MaskLayerNode> result, HashSet<MaskLayerNode> seen)
+        {
+            if (n == null) return;
+            if (n.isGroup)
+            {
+                if (n.children != null) for (int i = 0; i < n.children.Count; i++) CollectMoveLeaves(n.children[i], result, seen);
+                return;
+            }
+            if (HasLayerPixels(n) && !IsLayerEffectivelyEmpty(n) && seen.Add(n)) result.Add(n);
+        }
+
+        private bool PrepareMoveTargets()
+        {
+            _moveLayers.Clear();
+            _moveStartPositions.Clear();
+            _moveLabel = _moveTargetMode == 0 ? "移动图层" : "移动组";
+            var top = GetTopLevelSelectionInDisplayOrder();
+            if (top.Count == 0)
+            {
+                if (_selectedNode != null) top.Add(_selectedNode);
+                else if (_activeLayer != null) top.Add(_activeLayer);
+            }
+            if (top.Count == 0)
+            {
+                SetStatus("移动：请先选中图层或分组。", MessageType.Warning);
+                return false;
+            }
+            var seen = new HashSet<MaskLayerNode>();
+            if (_moveTargetMode == 0)
+            {
+                bool hadGroup = false;
+                for (int i = 0; i < top.Count; i++)
+                {
+                    MaskLayerNode n = top[i];
+                    if (n == null) continue;
+                    if (n.isGroup) { hadGroup = true; continue; }
+                    CollectMoveLeaves(n, _moveLayers, seen);
+                }
+                if (_moveLayers.Count == 0)
+                {
+                    SetStatus(hadGroup ? "移动图层：当前选中的是分组；请切换到“移动组”，或选中一个像素图层。" : "移动图层：所选图层没有可移动的像素内容。", MessageType.Warning);
+                    return false;
+                }
+            }
+            else
+            {
+                var targets = new HashSet<MaskLayerNode>();
+                for (int i = 0; i < top.Count; i++)
+                {
+                    MaskLayerNode n = top[i];
+                    if (n == null) continue;
+                    if (n.isGroup) targets.Add(n);
+                    else
+                    {
+                        MaskLayerNode pg = FindParentGroupRec(_layerRoots, n, null);
+                        targets.Add(pg ?? n);
+                    }
+                }
+                foreach (MaskLayerNode t in targets) CollectMoveLeaves(t, _moveLayers, seen);
+                if (_moveLayers.Count == 0)
+                {
+                    SetStatus("移动组：所选分组内没有可移动的像素图层。", MessageType.Warning);
+                    return false;
+                }
+            }
+            for (int i = 0; i < _moveLayers.Count; i++) _moveStartPositions.Add(new Vector2Int(_moveLayers[i].x, _moveLayers[i].y));
+            return true;
+        }
+
+        private void HandleMoveMouseDown(Event e)
+        {
+            _moveActive = false;
+            _moveStartMouse = e.mousePosition;
+            _moveCandidate = PrepareMoveTargets();
+            if (_moveCandidate)
+            {
+                SetStatus(_moveLabel + "：已选 " + _moveLayers.Count + " 个像素层，拖动以移动。", MessageType.Info);
+                Repaint();
+            }
+        }
+
+        private void HandleMoveMouseDrag(Vector2 mouse, float displayScale, bool shift)
+        {
+            if (!_moveCandidate || _moveLayers.Count == 0) return;
+            Vector2 delta = mouse - _moveStartMouse;
+            if (!_moveActive)
+            {
+                if (delta.sqrMagnitude < 4f) return;
+                PushLayerStructureUndo(_moveLabel);
+                _moveActive = true;
+            }
+            float scale = Mathf.Max(1e-4f, displayScale);
+            float fdx = delta.x / scale;
+            float fdy = -delta.y / scale;
+            if (shift)
+            {
+                if (Mathf.Abs(fdx) >= Mathf.Abs(fdy)) fdy = 0f;
+                else fdx = 0f;
+            }
+            int dx = Mathf.RoundToInt(fdx);
+            int dy = Mathf.RoundToInt(fdy);
+            for (int i = 0; i < _moveLayers.Count; i++)
+            {
+                MaskLayerNode n = _moveLayers[i];
+                Vector2Int s = _moveStartPositions[i];
+                n.x = s.x + dx;
+                n.y = s.y + dy;
+            }
+            MarkEdited();
+            Repaint();
+        }
+
+        private void HandleMoveMouseUp()
+        {
+            if (_moveCandidate && _moveActive && _moveLayers.Count > 0 && _moveStartPositions.Count == _moveLayers.Count)
+            {
+                int dx = _moveLayers[0].x - _moveStartPositions[0].x;
+                int dy = _moveLayers[0].y - _moveStartPositions[0].y;
+                SetStatus(_moveLabel + "：已移动 " + _moveLayers.Count + " 个像素层（Δ " + dx + ", " + dy + " px）。", MessageType.Info);
+            }
+            _moveCandidate = false;
+            _moveActive = false;
+            _moveLayers.Clear();
+            _moveStartPositions.Clear();
+            Repaint();
+        }
+
+        private void CancelMoveGesture()
+        {
+            _moveCandidate = false;
+            _moveActive = false;
+            _moveLayers.Clear();
+            _moveStartPositions.Clear();
         }
 
         private void DrawBrushToolOptions(bool eraser = false)

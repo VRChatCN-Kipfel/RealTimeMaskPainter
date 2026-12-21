@@ -1,6 +1,6 @@
-# RealTimeMaskPainter v0.12.12 — PSD Codec Report
+# RealTimeMaskPainter v0.12.13 — PSD Codec Report
 
-> v0.12.1 / v0.12.2 / v0.12.3 / v0.12.4 / v0.12.5 / v0.12.6 / v0.12.7 / v0.12.8 / v0.12.9 / v0.12.10 / v0.12.11 / v0.12.12：PSD 编解码模块（`Editor/Psd/` 11 文件）与 v0.12.0 完全相同，未改动；本报告内容沿用 v0.12.0 验证结果。
+> v0.12.1 / v0.12.2 / v0.12.3 / v0.12.4 / v0.12.5 / v0.12.6 / v0.12.7 / v0.12.8 / v0.12.9 / v0.12.10 / v0.12.11 / v0.12.12 / v0.12.13：PSD 编解码模块（`Editor/Psd/` 11 文件）与 v0.12.0 完全相同，未改动；本报告内容沿用 v0.12.0 验证结果。
 
 Module: `Yuwanovo.MaskPainter.Psd` — pure C# PSD reader / baker / writer.
 Source: `work/psd_codec/src/*.cs` (11 files, ~7.1k lines). Tests & logs: `work/psd_codec/tests/`,
@@ -357,3 +357,9 @@ See `THIRD_PARTY_NOTICES.md` for full copyright notices and license texts. No GP
 
 - 样本 `表情参考.psd`：60 layer records、59 Roots + 自动底图 `背景`、57 项强制栅格化；`BaseRgba`/`MergedCompositeRgba` 均 15,307,920 B = 1865×2052×4；导入 base 与 BaseRgba 逐字节一致；全分辨率合成 vs 合并图 PSNR 57.91 / maxDiff 30。
 - 结论：PSD 解析/图层缓存/画布生成均为全分辨率；v0.12.11 的“模糊”来自**预览纹理 768 上限**（768×643 vs 2450×2052 bounds）与 **GPU 负 bbox 原点 1px 偏移**，不属于 codec 问题；v0.12.12 修复预览/渲染后清晰（预览 2450×2052、PSNR 99、GPU=CPU max 1）。`Editor/Psd/` 11 文件未改。
+
+## v0.12.13 补充：16/32-bit 与 Lr16/Lr32
+
+- 新增 8/16/32-bit RGB/Grayscale 读取（`Lr16`/`Lr32` 图层信息块；层/蒙版/合并图 raw/RLE/ZIP/ZIP+预测；16-bit 2 字节、32-bit 4 字节预测；32-bit RLE 行计数启发式）。16-bit 转为 8-bit：`(v+128)/257`；32-bit 浮点：`clamp(0..1)×255`（无 HDR 映射）。确认窗/状态/警告明确说明精度损失；不支持的 CMYK/PSB/位深 7 等抛出明确 PsdException。
+- 实测：真实 16-bit `成品海报.psd`（3435×2160，49 层记录/9 根/20 叶）主机导入成功、合并图与 Python 独立解码一致、图层 ZIP+预测经参考核对；合成 16/32-bit raw 与 ZIP+预测、16-bit Gray 逐像素对照通过；16-bit Grayscale 真实样本未找到；16/32-bit RLE 无真实 Photoshop 样本。
+- 算法来源：Adobe Photoshop File Formats Specification（公开格式规范）+ 本项目原创实现；ZIP 使用 .NET DeflateStream；**无第三方源码/许可引入**。PSD 导出仍 8-bit，剪贴层写原生 `Clipping` 标记。

@@ -22,6 +22,9 @@ namespace Yuwanovo.MaskPainter
             public int opacity;
             public int fill;
             public string blendMode;
+            // v0.12.13：向下剪贴 + 位置（移动工具需要结构快照能回退 x/y）
+            public bool clipping;
+            public int x, y;
             public List<MaskLayerNode> children;
         }
 
@@ -59,6 +62,9 @@ namespace Yuwanovo.MaskPainter
                     opacity = n.opacity,
                     fill = n.fill,
                     blendMode = n.blendMode,
+                    clipping = n.clipping,
+                    x = n.x,
+                    y = n.y,
                     children = n.isGroup && n.children != null ? new List<MaskLayerNode>(n.children) : null
                 };
                 snap.states[n] = st;
@@ -113,6 +119,9 @@ namespace Yuwanovo.MaskPainter
                 n.opacity = st.opacity;
                 n.fill = st.fill;
                 n.blendMode = st.blendMode;
+                n.clipping = !n.isGroup && st.clipping;
+                n.x = st.x;
+                n.y = st.y;
                 n.children = st.children != null ? new List<MaskLayerNode>(st.children) : null;
                 n.thumbnailDirty = true;
                 if (n.thumbnail != null)
@@ -554,29 +563,39 @@ namespace Yuwanovo.MaskPainter
         private int _marqueeModeEffective;
         private Vector2 _marqueeStartUv;
         private Vector2 _marqueeEndUv;
+        // v0.12.13：Shift 拖拽 = 等边正方形（像素等宽高）；记录原始鼠标与 Shift 状态。
+        private Vector2 _marqueeRawUv;
+        private bool _marqueeShiftHeld;
 
         private void HandleMarqueeMouseDown(Vector2 uv, Event e)
         {
             if (!HasValidMaskData()) return;
             _marqueeActive = true;
             _marqueeStartUv = uv;
-            _marqueeEndUv = uv;
-            _marqueeModeEffective = ResolveSelectionMode(e.shift, e.alt, _marqueeMode);
+            _marqueeRawUv = uv;
+            _marqueeShiftHeld = e.shift;
+            _marqueeEndUv = e.shift ? ConstrainMarqueeSquare(uv) : uv;
+            // v0.12.13：选区模式改用工具选项（新建/加选/减选）+ Alt 减选；Shift 专用于等边约束。
+            _marqueeModeEffective = ResolveSelectionMode(false, e.alt, _marqueeMode);
             Repaint();
         }
 
-        private void HandleMarqueeMouseDrag(Vector2 uv)
+        private void HandleMarqueeMouseDrag(Vector2 uv, bool shift)
         {
             if (!_marqueeActive) return;
-            _marqueeEndUv = uv;
+            _marqueeRawUv = uv;
+            _marqueeShiftHeld = shift;
+            _marqueeEndUv = shift ? ConstrainMarqueeSquare(uv) : uv;
             Repaint();
         }
 
-        private void HandleMarqueeMouseUp(Vector2 uv)
+        private void HandleMarqueeMouseUp(Vector2 uv, bool shift)
         {
             if (!_marqueeActive) return;
             _marqueeActive = false;
-            _marqueeEndUv = uv;
+            _marqueeRawUv = uv;
+            bool square = shift || _marqueeShiftHeld;
+            _marqueeEndUv = square ? ConstrainMarqueeSquare(uv) : uv;
             float dx = Mathf.Abs(_marqueeEndUv.x - _marqueeStartUv.x) * _maskW;
             float dy = Mathf.Abs(_marqueeEndUv.y - _marqueeStartUv.y) * _maskH;
             if (dx < 1.5f || dy < 1.5f)
@@ -599,6 +618,22 @@ namespace Yuwanovo.MaskPainter
             Repaint();
         }
 
+        /// <summary>以起点为锚，把当前 UV 约束为像素等宽高的正方形（不固定像素尺寸；受画布边界裁剪）。</summary>
+        private Vector2 ConstrainMarqueeSquare(Vector2 rawUv)
+        {
+            float W = Mathf.Max(1, _maskW), H = Mathf.Max(1, _maskH);
+            float sx = _marqueeStartUv.x * W, sy = _marqueeStartUv.y * H;
+            float dx = rawUv.x * W - sx, dy = rawUv.y * H - sy;
+            float side = Mathf.Max(Mathf.Abs(dx), Mathf.Abs(dy));
+            if (side <= 1e-4f) return _marqueeStartUv;
+            float signX = dx >= 0f ? 1f : -1f;
+            float signY = dy >= 0f ? 1f : -1f;
+            float availX = Mathf.Max(0f, signX > 0f ? W - sx : sx);
+            float availY = Mathf.Max(0f, signY > 0f ? H - sy : sy);
+            side = Mathf.Min(side, Mathf.Min(availX, availY));
+            return new Vector2((sx + signX * side) / W, (sy + signY * side) / H);
+        }
+
         private bool CancelMarqueeEdit()
         {
             if (!_marqueeActive) return false;
@@ -619,6 +654,7 @@ namespace Yuwanovo.MaskPainter
             float y0 = Mathf.Min(a.y, b.y);
             float y1 = Mathf.Max(a.y, b.y);
             if (x1 - x0 < 1f || y1 - y0 < 1f) return;
+            // 等边约束时绘制同样的矩形引导（_marqueeEndUv 已按像素等宽高计算）。
 
             Color fill = new Color(0.35f, 0.72f, 1f, 0.12f);
             Color dark = new Color(0f, 0f, 0f, 0.85f);
@@ -674,7 +710,7 @@ namespace Yuwanovo.MaskPainter
             int shape = EditorGUILayout.Popup("形状", _marqueeEllipse ? 1 : 0, new[] { "矩形", "椭圆" });
             _marqueeEllipse = shape == 1;
             _marqueeAntiAlias = EditorGUILayout.Toggle(new GUIContent("抗锯齿", "椭圆/矩形边缘按覆盖度柔化（0–255）"), _marqueeAntiAlias);
-            EditorGUILayout.LabelField("按住左键拖出选框，松开建立选区；Shift 加选 / Alt 减选；Esc 取消。", EditorStyles.wordWrappedMiniLabel);
+            EditorGUILayout.LabelField("按住左键拖出选框，松开建立选区；按住 Shift 拖拽=等边正方形（不固定像素尺寸）；Alt 减选；加选/减选用上方模式；Esc 取消。", EditorStyles.wordWrappedMiniLabel);
         }
 
         // ------------------------------------------------------------

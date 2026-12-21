@@ -158,6 +158,9 @@ namespace Yuwanovo.MaskPainter.Psd
         /// <summary>Canvas-sized top-down RGBA of the PSD merged composite (straight alpha; alpha=255 for RGB documents).</summary>
         public byte[] MergedCompositeRgba { get; set; }
         public bool MergedHasAlpha { get; set; }
+        /// <summary>v0.12.13：源 PSD 位深（8/16/32）与颜色模式（1=Grayscale, 3=RGB）。</summary>
+        public int SourceBitDepth { get; set; } = 8;
+        public int SourceColorMode { get; set; } = 3;
         /// <summary>Raw JSON of the "meta" object stored in the base marker, or null.</summary>
         public string MetadataJson { get; set; }
         public string SourceName { get; set; }

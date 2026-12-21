@@ -322,7 +322,7 @@ namespace Yuwanovo.MaskPainter.Psd
     /// <summary>ZIP (zlib / DeflateStream) helpers for PSD channel compression types 2 and 3.</summary>
     internal static class PsdZip
     {
-        public static byte[] Decompress(byte[] data, int offset, int length, int expectedSize, bool withPrediction, int width, int height)
+        public static byte[] Decompress(byte[] data, int offset, int length, int expectedSize, bool withPrediction, int width, int height, int depth = 8)
         {
             if (length <= 0) return new byte[Math.Max(expectedSize, 0)];
             int start = offset;
@@ -361,14 +361,38 @@ namespace Yuwanovo.MaskPainter.Psd
             }
             if (withPrediction)
             {
-                int rowSize = width;
+                // 16/32-bit: delta on 2/4-byte big-endian samples (row = width samples); 8-bit: delta on bytes.
+                int bps = depth == 16 ? 2 : (depth == 32 ? 4 : 1);
+                int rowSize = width * bps;
                 for (int y = 0; y < height; y++)
                 {
                     int basePos = y * rowSize;
                     if (basePos + rowSize > raw.Length) break;
-                    for (int x = 1; x < rowSize; x++)
+                    if (bps == 1)
                     {
-                        raw[basePos + x] = (byte)(raw[basePos + x] + raw[basePos + x - 1]);
+                        for (int x = 1; x < rowSize; x++)
+                            raw[basePos + x] = (byte)(raw[basePos + x] + raw[basePos + x - 1]);
+                    }
+                    else if (bps == 2)
+                    {
+                        for (int x = 1; x < width; x++)
+                        {
+                            int cur = basePos + x * 2, prev = cur - 2;
+                            int v = ((raw[cur] << 8) | raw[cur + 1]) + ((raw[prev] << 8) | raw[prev + 1]);
+                            raw[cur] = (byte)(v >> 8);
+                            raw[cur + 1] = (byte)v;
+                        }
+                    }
+                    else
+                    {
+                        for (int x = 1; x < width; x++)
+                        {
+                            int cur = basePos + x * 4, prev = cur - 4;
+                            uint a = ((uint)raw[cur] << 24) | ((uint)raw[cur + 1] << 16) | ((uint)raw[cur + 2] << 8) | raw[cur + 3];
+                            uint b = ((uint)raw[prev] << 24) | ((uint)raw[prev + 1] << 16) | ((uint)raw[prev + 2] << 8) | raw[prev + 3];
+                            uint v = a + b;
+                            raw[cur] = (byte)(v >> 24); raw[cur + 1] = (byte)(v >> 16); raw[cur + 2] = (byte)(v >> 8); raw[cur + 3] = (byte)v;
+                        }
                     }
                 }
             }
@@ -379,6 +403,56 @@ namespace Yuwanovo.MaskPainter.Psd
                 return trimmed;
             }
             return raw;
+        }
+    }
+
+    /// <summary>v0.12.13：16/32-bit channel helpers. Host document is 8-bit RGBA, so high-depth samples are quantized
+    /// with documented rules: 16-bit round(v/257); 32-bit float clamp(0..1) → round(v*255) (no HDR tone-map / gamma change).</summary>
+    internal static class PsdDepth
+    {
+        public static int BytesPerSample(int depth) { return depth == 16 ? 2 : (depth == 32 ? 4 : 1); }
+
+        public static byte ToByte(byte[] data, int offset, int depth)
+        {
+            if (data == null || offset < 0 || offset >= data.Length) return 0;
+            if (depth == 16)
+            {
+                if (offset + 1 >= data.Length) return 0;
+                int v = (data[offset] << 8) | data[offset + 1];
+                return (byte)((v + 128) / 257);
+            }
+            if (depth == 32)
+            {
+                if (offset + 3 >= data.Length) return 0;
+                byte[] tmp = { data[offset + 3], data[offset + 2], data[offset + 1], data[offset] };
+                float f = BitConverter.ToSingle(tmp, 0);
+                if (float.IsNaN(f) || float.IsInfinity(f) || f <= 0f) return 0;
+                if (f >= 1f) return 255;
+                return (byte)(f * 255f + 0.5f);
+            }
+            return data[offset];
+        }
+
+        public static byte[] To8Bit(byte[] raw, int width, int height, int depth)
+        {
+            if (depth == 8) return raw;
+            int bps = BytesPerSample(depth);
+            int n = checked(width * height);
+            var dst = new byte[n];
+            for (int i = 0; i < n; i++) dst[i] = ToByte(raw, i * bps, depth);
+            return dst;
+        }
+
+        /// <summary>Pick 2-byte vs 4-byte RLE row counts for 32-bit channels when a row can exceed 65535 bytes.</summary>
+        public static bool LargeRleCounts(byte[] data, int offset, int length, int rowCount, int rowSize, int depth)
+        {
+            if (depth != 32) return false;
+            if (rowSize > 65535) return true;
+            if (rowCount <= 0 || length < 4 || offset < 0 || offset + 4 > data.Length) return false;
+            int c2 = (data[offset] << 8) | data[offset + 1];
+            int c4 = (data[offset] << 24) | (data[offset + 1] << 16) | (data[offset + 2] << 8) | data[offset + 3];
+            int maxRow = rowSize + rowSize / 64 + 16;
+            return c2 > maxRow && c4 <= maxRow;
         }
     }
 

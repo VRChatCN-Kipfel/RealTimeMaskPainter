@@ -1,4 +1,4 @@
-# Third-Party Notices / 第三方声明 — RealTimeMaskPainter v0.12.12
+# Third-Party Notices / 第三方声明 — RealTimeMaskPainter v0.12.13
 
 本文件随插件源码与 unitypackage 一并分发（`Editor/THIRD_PARTY_NOTICES.md`）。  
 This file is distributed with the plugin source and the unitypackage (`Editor/THIRD_PARTY_NOTICES.md`).
@@ -221,6 +221,6 @@ SOFTWARE.
 
 ## 7. 合规联系 / Compliance
 
-若您是权利人或发现归属/许可遗漏，请通过项目仓库 Issue 联系；我们会在下一版本更正并保留更新记录。本文件最后更新：2026-12-20（v0.12.0 开源合规审核后；v0.12.1/v0.12.2/v0.12.3/v0.12.4/v0.12.5/v0.12.6/v0.12.7/v0.12.8/v0.12.9/v0.12.10/v0.12.11/v0.12.12 未新增第三方代码/素材，声明内容不变，仅版本号同步）。
+若您是权利人或发现归属/许可遗漏，请通过项目仓库 Issue 联系；我们会在下一版本更正并保留更新记录。本文件最后更新：2026-12-20（v0.12.0 开源合规审核后；v0.12.1/v0.12.2/v0.12.3/v0.12.4/v0.12.5/v0.12.6/v0.12.7/v0.12.8/v0.12.9/v0.12.10/v0.12.11/v0.12.12/v0.12.13 未新增第三方代码/素材，声明内容不变，仅版本号同步）。
 
 *Last updated: 2026-12-20 (after v0.12.0 open-source license audit; v0.12.1/v0.12.2/v0.12.3/v0.12.4/v0.12.5/v0.12.6/v0.12.7/v0.12.8/v0.12.9/v0.12.10/v0.12.11 add no third-party code/assets — version label only).*

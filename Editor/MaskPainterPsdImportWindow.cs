@@ -74,6 +74,7 @@ namespace Yuwanovo.MaskPainter
                 EditorGUILayout.Space(6f);
                 EditorGUILayout.LabelField("PSD 导入确认", EditorStyles.boldLabel);
                 EditorGUILayout.LabelField("文件：" + _fileName + "   ·   " + _preview.Width + "×" + _preview.Height + "   ·   图层 " + _preview.LayerCount +
+                    (_preview.SourceBitDepth != 8 ? "   ·   位深 " + _preview.SourceBitDepth + "-bit → 8-bit" : "") +
                     (string.IsNullOrEmpty(_preview.MetadataJson) ? "" : "   ·   含本工具底图标记"), EditorStyles.wordWrappedMiniLabel);
                 EditorGUILayout.LabelField(_isNewDoc
                     ? "导入为新文档：保留分层/组/顺序/显隐；文字/形状/智能对象用缓存像素栅格化（不合并）；调整/填充/效果按影响范围烘焙；蒙版折进 alpha。"

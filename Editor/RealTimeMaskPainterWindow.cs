@@ -7,7 +7,7 @@ using UnityEngine.SceneManagement;
 namespace Yuwanovo.MaskPainter
 {
     /// <summary>
-    /// 实时蒙版绘制 v0.12.12（画布预览按缩放自适应 1:1 物理像素（≥768、≤4096；不再固定 768 模糊）+ GPU 合成负 bbox 原点 floor 修复（消除图层超画布时 1px 偏移）+ 实时预览上限 4096/降采样提示 + “打开…”支持 PSD + 拖入图片独立图层/WIC 多格式 + 棋盘格/混合模式/撤销重做 + 拾色器/图层滑块/按钮尺寸；UV 区域快速选择+边缘拓补/靶标光标/内部空隙补实/覆盖层无旧线；所选贴图/图片=默认底图层可编辑、快速滑动画笔、PS 式图层（填充/不透明度/混合模式）、PSD 互通、变换实时预览、钢笔、撤销预算、自动保存、GPU 合成、HUD）
+    /// 实时蒙版绘制 v0.12.13（PSD 16/32-bit（Lr16/Lr32、ZIP 预测/RLE）导入与明确失败原因 + 快捷键焦点修复（点击清焦点；文本编辑时不让普通键但放行 Ctrl+T/Ctrl+Enter 等）+ 图层面板滚轮方向修复/滚动条+拖动回归 + 向下剪贴（Ctrl+Alt+G；CPU 合成、撤销、工程/PSD）+ 移动工具（V；移动图层/移动组）+ 选框 Shift 等边正方形 + 设置面板分组排版；保留 v0.12.12 自适应 1:1 预览/GPU 负原点修复/实时预览 4096 与既有 PSD/图层/保存/图片/WIC 能力）
     /// 布局：左侧窄栏（扫描当前场景贴图 + 画笔 + 保存），右侧大画布（原图上实时画黑白蒙版）。
     /// - 贴图从"当前场景里被材质引用的 Texture2D"扫描列表里选
     /// - 黑白蒙版：RGB=黑白值，Alpha=绘制覆盖度（仅预览用，保存时输出不透明 PNG）
@@ -1009,6 +1009,11 @@ namespace Yuwanovo.MaskPainter
 
         private void OnGUI()
         {
+            // v0.12.13：点击窗口内任意位置（画布/图层/按钮）时先结束文本编辑并释放键盘焦点。
+            // 旧行为：点击画布不会清掉图层名称 TextField 的 keyboardControl，EditorGUIUtility.editingTextField
+            // 一直为 true，导致 ProcessWindowHotkeys 全部提前 return（Ctrl+T / Ctrl+Enter / B/E/M... 失效）。
+            if (Event.current != null && Event.current.type == EventType.MouseDown && Event.current.button == 0)
+                BlurTextFocus();
             if (HandleFileDragAndDrop()) return;
             HandleWindowHotkeys();
 
@@ -1165,7 +1170,11 @@ namespace Yuwanovo.MaskPainter
                 EditorGUILayout.LabelField("无选区：绘画作用于整层；Shift/Alt 加选/减选，Ctrl+A 全选。", EditorStyles.wordWrappedMiniLabel);
 
             EditorGUILayout.Space(6f);
-            if (_tool == MaskTool.QuickSelection)
+            if (_tool == MaskTool.Move)
+            {
+                DrawMoveToolOptions();
+            }
+            else if (_tool == MaskTool.QuickSelection)
             {
                 DrawQuickSelectionToolOptions();
             }
@@ -1216,8 +1225,10 @@ namespace Yuwanovo.MaskPainter
                     "绘制：左键前景 · Shift 左键背景（画笔） · Alt 左键吸色（画笔/橡皮） · [ ] 笔刷 · X 交换 · D 默认黑白 · Alt+Del 填前景 · Ctrl+Del 填背景\n" +
                     "图层：+图层/+分组 · 拖动排序/拖入分组 · Ctrl+J 复制所选层/组 · 图层面板不透明度/填充/混合模式（单选像素层）\n" +
                     "画布：滚轮缩放（上放大/下缩小）· 中键平移 · −/= 缩放 · U UV 网格\n" +
+                    "移动 V（工具选项：移动图层/移动组；Shift 拖动=水平/垂直）· 选框 Shift 拖拽=等边正方形\n" +
+                    "向下剪切（剪贴蒙版）Ctrl+Alt+G · 变换 Ctrl+T · 钢笔转选区 Ctrl+Enter\n" +
                     "撤销/重做：Alt+Z 撤销 · Ctrl+Shift+Z 或 Ctrl+Y 重做（含像素、钢笔、渐变新层、图层增删/移动/编组/解组/显隐/重命名、不透明度/填充/混合模式）· 顶部撤销/重做按钮\n" +
-                    "打开：Ctrl+O / 保存栏“打开…”可选 .mpmask 工程或 .psd/.psb（PSD 直接进入分层烘焙导入，不要求预选底图）",
+                    "打开：Ctrl+O / 保存栏“打开…”可选 .mpmask 工程或 .psd/.psb（PSD 8/16/32-bit RGB/灰度；16/32-bit 转为 8-bit 并以警告/状态注明）",
                     EditorStyles.wordWrappedMiniLabel);
             }
         }
@@ -1543,6 +1554,12 @@ namespace Yuwanovo.MaskPainter
                             e.Use();
                             Repaint();
                         }
+                        else if (_tool == MaskTool.Move)
+                        {
+                            HandleMoveMouseDown(e);
+                            e.Use();
+                            Repaint();
+                        }
                         else if (_tool == MaskTool.QuickSelection)
                         {
                             HandleQuickSelectionMouseDown(MouseToUvClamped(draw, e.mousePosition), e);
@@ -1603,6 +1620,12 @@ namespace Yuwanovo.MaskPainter
                     e.Use();
                     Repaint();
                 }
+                else if (_tool == MaskTool.Move && _moveCandidate && e.button == 0)
+                {
+                    HandleMoveMouseDrag(e.mousePosition, Mathf.Max(1e-4f, draw.width / Mathf.Max(1, _maskW)), e.shift);
+                    e.Use();
+                    Repaint();
+                }
                 else if (_tool == MaskTool.Pen && IsPenDragging() && e.button == 0)
                 {
                     Vector2 uv = MouseToUvClamped(draw, e.mousePosition);
@@ -1624,7 +1647,7 @@ namespace Yuwanovo.MaskPainter
                 }
                 else if (_tool == MaskTool.Marquee && _marqueeActive && e.button == 0)
                 {
-                    HandleMarqueeMouseDrag(MouseToUvClamped(draw, e.mousePosition));
+                    HandleMarqueeMouseDrag(MouseToUvClamped(draw, e.mousePosition), e.shift);
                     e.Use();
                     Repaint();
                 }
@@ -1664,6 +1687,12 @@ namespace Yuwanovo.MaskPainter
                     e.Use();
                     Repaint();
                 }
+                else if (_tool == MaskTool.Move && _moveCandidate && e.button == 0)
+                {
+                    HandleMoveMouseUp();
+                    e.Use();
+                    Repaint();
+                }
                 else if (_tool == MaskTool.Pen && IsPenDragging() && e.button == 0)
                 {
                     HandlePenMouseUp();
@@ -1684,7 +1713,7 @@ namespace Yuwanovo.MaskPainter
                 }
                 else if (_tool == MaskTool.Marquee && _marqueeActive && e.button == 0)
                 {
-                    HandleMarqueeMouseUp(MouseToUvClamped(draw, e.mousePosition));
+                    HandleMarqueeMouseUp(MouseToUvClamped(draw, e.mousePosition), e.shift);
                     e.Use();
                     Repaint();
                 }
@@ -1765,6 +1794,15 @@ namespace Yuwanovo.MaskPainter
             ProcessWindowHotkeys(Event.current);
         }
 
+        /// <summary>结束当前文本编辑并释放 IMGUI 键盘焦点（点画布/图层/工具栏或执行文档级快捷键时调用）。</summary>
+        private void BlurTextFocus()
+        {
+            if (GUIUtility.keyboardControl == 0 && !EditorGUIUtility.editingTextField) return;
+            GUIUtility.keyboardControl = 0;
+            GUI.FocusControl(null);
+            EditorGUIUtility.editingTextField = false;
+        }
+
         /// <summary>窗口级快捷键；拆出 Event 参数便于用合成按键事件验证键位映射。</summary>
         private void ProcessWindowHotkeys(Event e)
         {
@@ -1776,8 +1814,16 @@ namespace Yuwanovo.MaskPainter
                 return;
             }
             if (e.type != EventType.KeyDown) return;
-            // 在图层/分组名称等文本框中输入时，不抢 B/E/Q/L/M/G/W/P/I/X/D 等字符与快捷键。
-            if (EditorGUIUtility.editingTextField) return;
+            // 在图层/分组名称等文本框中输入时，把普通字符与文本框自己的组合键留给 TextField；
+            // 但 Ctrl+T / Ctrl+Enter / Ctrl+Alt+G / 保存/打开/缩放等文档级组合键仍应生效（先结束编辑）。
+            bool editingText = EditorGUIUtility.editingTextField;
+            if (editingText)
+            {
+                bool mod = e.control || e.command;
+                if (!mod) return;
+                if (!e.alt && !e.shift && (e.keyCode == KeyCode.A || e.keyCode == KeyCode.C || e.keyCode == KeyCode.V || e.keyCode == KeyCode.X || e.keyCode == KeyCode.Z || e.keyCode == KeyCode.Y)) return;
+                BlurTextFocus();
+            }
             bool ctrl = e.control || e.command;
             if (!ctrl && !e.alt && !e.shift && e.keyCode == KeyCode.Space)
             {
@@ -1800,6 +1846,12 @@ namespace Yuwanovo.MaskPainter
             if (ctrl && e.alt && e.keyCode == KeyCode.S)
             {
                 OpenSaveAsDialog();
+                e.Use();
+                return;
+            }
+            if (ctrl && e.alt && e.keyCode == KeyCode.G)
+            {
+                ToggleClippingSelected();
                 e.Use();
                 return;
             }
@@ -1878,7 +1930,13 @@ namespace Yuwanovo.MaskPainter
             }
             else if (e.keyCode == KeyCode.Escape)
             {
+                CancelMoveGesture();
                 if (CancelPenEdit() || CancelQuickSelectionEdit() || CancelLassoEdit() || CancelMarqueeEdit() || CancelGradientDrag()) e.Use();
+            }
+            else if (!e.control && !e.command && !e.alt && e.keyCode == KeyCode.V)
+            {
+                SelectTool(MaskTool.Move);
+                e.Use();
             }
             else if (!e.control && !e.command && !e.alt && e.keyCode == KeyCode.B)
             {

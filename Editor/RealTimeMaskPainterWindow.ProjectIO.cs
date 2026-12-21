@@ -15,7 +15,7 @@ namespace Yuwanovo.MaskPainter
     public sealed partial class RealTimeMaskPainterWindow
     {
         private const string ProjectMagic = "MPK1";
-        private const string AppVersionLabel = "0.12.12";
+        private const string AppVersionLabel = "0.12.13";
 
         [Serializable]
         private sealed class ProjectLayerRec
@@ -37,6 +37,8 @@ namespace Yuwanovo.MaskPainter
             public bool pixels;
             // v0.12.3：默认底图层（所选贴图/图片作为图层内容）
             public bool isBaseLayer;
+            // v0.12.13：向下剪贴（旧工程缺省 false）
+            public bool clipping;
         }
 
         [Serializable]
@@ -76,6 +78,8 @@ namespace Yuwanovo.MaskPainter
             public bool isAutosave;
             // v0.12.8：图层填充字段版本（>=1 才读取 rec.fill；旧文件默认 0 → 255）
             public int layerFillVersion;
+            // v0.12.13：剪贴标记字段版本（>=1 才读取 rec.clipping）
+            public int layerClipVersion;
             public string baseNameForRecovery = "";
             public List<ProjectLayerRec> layers = new List<ProjectLayerRec>();
         }
@@ -562,7 +566,8 @@ namespace Yuwanovo.MaskPainter
                     h = n.isGroup ? 0 : n.h,
                     depth = depth,
                     pixels = !n.isGroup && HasLayerPixels(n),
-                    isBaseLayer = !n.isGroup && n.isBaseLayer
+                    isBaseLayer = !n.isGroup && n.isBaseLayer,
+                    clipping = !n.isGroup && n.clipping
                 });
                 if (n.isGroup && n.children != null) CollectLayerRecs(n.children, depth + 1, recs);
             }
@@ -591,6 +596,7 @@ namespace Yuwanovo.MaskPainter
             var m = new ProjectManifest();
             m.appVersion = AppVersionLabel;
             m.layerFillVersion = 1;
+            m.layerClipVersion = 1;
             m.canvasW = _maskW;
             m.canvasH = _maskH;
             m.hasBase = _basePixels != null && _basePixels.Length == _maskW * _maskH;
@@ -839,7 +845,8 @@ namespace Yuwanovo.MaskPainter
                         fill = (!r.isGroup && m.layerFillVersion >= 1) ? Mathf.Clamp(r.fill, 0, 255) : 255,
                         blendMode = r.isGroup ? MaskBlend.Normal : MaskBlend.NormalizeKey(r.blend),
                         thumbnailDirty = true,
-                        isBaseLayer = !r.isGroup && r.isBaseLayer
+                        isBaseLayer = !r.isGroup && r.isBaseLayer,
+                        clipping = !r.isGroup && m.layerClipVersion >= 1 && r.clipping
                     };
                     maxId = Math.Max(maxId, n.id);
                     if (n.isGroup)
@@ -992,6 +999,12 @@ namespace Yuwanovo.MaskPainter
                 }
                 // v0.12.3：旧工程底图=贴图 → 迁移为默认底图层；新工程恢复 baseIsLayer/底图层标记；独立底图保持。
                 FinalizeLoadedBaseAndLayers(m, basePixels);
+                int clearedClip = NormalizeClipFlags();
+                if (clearedClip > 0)
+                {
+                    _saveFeedback = "已清理 " + clearedClip + " 个无基底的剪贴标记（最底层不能向下剪贴，已按普通图层显示）。";
+                    _saveFeedbackType = MessageType.Warning;
+                }
                 if (_hasSelection) RebuildSelectionOverlay(true); else DestroySelectionOverlay();
                 DestroyAllLayerThumbnails();
                 UpdateMaskPreview();

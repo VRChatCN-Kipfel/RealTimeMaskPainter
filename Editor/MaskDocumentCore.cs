@@ -170,15 +170,29 @@ namespace Yuwanovo.MaskPainter
         {
             pr = pg = pb = pa = 0f;
             if (visible == null) return;
+            MaskLayerNode clipBase = null;
             for (int i = 0; i < visible.Count; i++)
             {
                 MaskLayerNode n = visible[i];
+                float clipA = 1f;
+                if (n.clipping)
+                {
+                    // v0.12.13：剪贴蒙版——仅在下方向下最近的非剪贴层像素 alpha 内显示。
+                    if (clipBase != null)
+                    {
+                        Color32 clipBaseC;
+                        if (!TryGetCompositingPixel(clipBase, cx, cy, out clipBaseC)) continue;
+                        clipA = clipBaseC.a / 255f;
+                        if (clipA <= 0f) continue;
+                    }
+                }
+                else clipBase = n;
                 Color32 c;
             if (!TryGetCompositingPixel(n, cx, cy, out c) || c.a == 0) continue;
                 float op = (n.opacity / 255f) * (n.fill / 255f) * layerOpacityScale;
                 if (op <= 0f) continue;
                 MaskBlend.CompositePremul(ref pr, ref pg, ref pb, ref pa,
-                    c.r / 255f, c.g / 255f, c.b / 255f, c.a / 255f, op, n.blendMode);
+                    c.r / 255f, c.g / 255f, c.b / 255f, (c.a / 255f) * clipA, op, n.blendMode);
             }
         }
 
@@ -192,15 +206,28 @@ namespace Yuwanovo.MaskPainter
             pb = (baseC.b / 255f) * ba;
             pa = ba;
             if (visible == null) return;
+            MaskLayerNode clipBase = null;
             for (int i = 0; i < visible.Count; i++)
             {
                 MaskLayerNode n = visible[i];
+                float clipA = 1f;
+                if (n.clipping)
+                {
+                    if (clipBase != null)
+                    {
+                        Color32 clipBaseC;
+                        if (!TryGetCompositingPixel(clipBase, cx, cy, out clipBaseC)) continue;
+                        clipA = clipBaseC.a / 255f;
+                        if (clipA <= 0f) continue;
+                    }
+                }
+                else clipBase = n;
                 Color32 c;
             if (!TryGetCompositingPixel(n, cx, cy, out c) || c.a == 0) continue;
                 float op = (n.opacity / 255f) * (n.fill / 255f) * layerOpacityScale;
                 if (op <= 0f) continue;
                 MaskBlend.CompositePremul(ref pr, ref pg, ref pb, ref pa,
-                    c.r / 255f, c.g / 255f, c.b / 255f, c.a / 255f, op, n.blendMode);
+                    c.r / 255f, c.g / 255f, c.b / 255f, (c.a / 255f) * clipA, op, n.blendMode);
             }
         }
 

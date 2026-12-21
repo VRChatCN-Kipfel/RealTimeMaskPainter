@@ -61,6 +61,8 @@ namespace Yuwanovo.MaskPainter
             // v0.12.3：底图作为默认图层内容时，底图已在 layers 中，不再额外叠独立底图（避免重复/半透明贴图双重叠加）。
             if (_baseIsLayer) includeBase = false;
             List<MaskLayerNode> visible = GetVisibleLayersBottomToTop(includeTransforming);
+            // v0.12.13：剪贴蒙版需要读取下方基底的逐像素 alpha，GPU 合成路径暂不实现 → 统一回退 CPU 参考合成（结果一致，较慢）。
+            for (int i = 0; i < visible.Count; i++) if (visible[i].clipping) return false;
             if (!GpuPreferFor(visible.Count, outW, outH)) return false;
             List<MaskGpuLayer> inputs;
             if (!BuildGpuLayerInputs(visible, out inputs)) return false;

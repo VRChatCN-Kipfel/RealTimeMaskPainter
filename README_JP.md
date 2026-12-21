@@ -17,7 +17,7 @@
 ![Platform](https://img.shields.io/badge/platform-Windows%2010%20x64-0ea5e9.svg)
 ![Editor-only](https://img.shields.io/badge/Editor--only-yes-8b5cf6.svg)
 ![Runtime deps](https://img.shields.io/badge/runtime%20deps-0-ffb86b.svg)
-![Version](https://img.shields.io/badge/version-v0.12.12-7c5cff.svg)
+![Version](https://img.shields.io/badge/version-v0.12.13-7c5cff.svg)
 ![GitHub](https://img.shields.io/badge/GitHub-VRChatCN--Kipfel%2FRealTimeMaskPainter-181717.svg?logo=github&logoColor=white)
 
 **[詳細ユーザーガイド（中国語）](USER_GUIDE.md) · [変更履歴](CHANGELOG.md) · [検証レポート](VALIDATION_REPORT.md) · [PSD 連携レポート](PSD_CODEC_REPORT.md) · [リポジトリ規約](AGENTS.md) · [ライセンス監査](LICENSE_AUDIT.md)**

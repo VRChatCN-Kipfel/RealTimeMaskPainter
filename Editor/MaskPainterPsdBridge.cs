@@ -196,10 +196,11 @@ namespace Yuwanovo.MaskPainter
                 string forcedInfo = result.ForcedRasterizations != null && result.ForcedRasterizations.Count > 0 ? ("，强制栅格化 " + result.ForcedRasterizations.Count + " 项") : "";
                 string skipInfo = skipped > 0 ? ("，跳过空层 " + skipped + " 个") : "";
                 string copyInfo = !string.IsNullOrEmpty(copiedAsset) ? "；PSD 副本 " + copiedAsset : "";
+                string depthInfo = result.SourceBitDepth != 8 ? ("；位深 " + result.SourceBitDepth + "-bit → 8-bit") : "";
                 string baseInfo = isNewDoc
                     ? (result.Base != null ? "；底图=「" + ShortenName(result.Base.Name, 12) + "」" : (mergedBaseUsed ? "；底图=PSD 合并合成图" : "；无底图（透明底）"))
                     : "；保持现有底图不变，PSD 全部作为图层";
-                SetStatus("已导入 PSD「" + fileName + "」：" + result.Width + "×" + result.Height + "，图层 " + result.LayerCount + forcedInfo + skipInfo + baseInfo + copyInfo + "；保留分层未合并。" +
+                SetStatus("已导入 PSD「" + fileName + "」：" + result.Width + "×" + result.Height + "，图层 " + result.LayerCount + depthInfo + forcedInfo + skipInfo + baseInfo + copyInfo + "；保留分层未合并。" +
                           (warnings.Count > 0 ? " 警告 " + warnings.Count + " 条（导入报告见控制台/状态）" : ""), warnings.Count > 0 ? MessageType.Warning : MessageType.Info);
                 if (warnings.Count > 0)
                 {
@@ -659,6 +660,8 @@ namespace Yuwanovo.MaskPainter
                 return g;
             }
             if (!HasLayerPixels(n)) return null;
+            // v0.12.13：工程内“向下剪贴”以原生 PSD 剪贴蒙版写出（像素不预先裁剪；PS 重新打开/再次导入时由 PSD 语义裁剪）。
+            bool hostClip = n.clipping && TryFindClipBase(n, out _);
             int left = n.x;
             int top = docH - (n.y + n.h);
             int right = n.x + n.w;
@@ -674,6 +677,8 @@ namespace Yuwanovo.MaskPainter
                 Right = right,
                 Bottom = bottom,
                 Rgba = ConvertHostRgbaToPsd(n.pixels, n.w, n.h),
+                Clipping = hostClip,
+                ClippingAlphaApplied = false,
                 LayerId = nextLayerId++,
                 SourceKind = "Pixel"
             };
