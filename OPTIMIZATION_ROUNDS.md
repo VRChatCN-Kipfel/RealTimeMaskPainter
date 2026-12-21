@@ -1,8 +1,24 @@
-# 优化与迭代记录 — v0.12.10
+# 优化与迭代记录 — v0.12.11
 
-> v0.12.9 / v0.12.8 / v0.12.7 / v0.12.6 / v0.12.5 / v0.12.4 / v0.12.3 / v0.12.2 / v0.12.1 / v0.12.0 的完整实施轮次见下方保留章节；v0.11.2 及更早的轮次记录见内部归档 `archive/OPTIMIZATION_ROUNDS_v0.11.2.md`（不随公开包分发）。本文件顶部新增 v0.12.10 轮次，下方保留 v0.12.9 / v0.12.8 / v0.12.7 / v0.12.6 / v0.12.5 / v0.12.4 / v0.12.3 / v0.12.2 / v0.12.1 / v0.12.0 记录。
+> v0.12.10 / v0.12.9 / v0.12.8 / v0.12.7 / v0.12.6 / v0.12.5 / v0.12.4 / v0.12.3 / v0.12.2 / v0.12.1 / v0.12.0 的完整实施轮次见下方保留章节；v0.11.2 及更早的轮次记录见内部归档 `archive/OPTIMIZATION_ROUNDS_v0.11.2.md`（不随公开包分发）。本文件顶部新增 v0.12.11 轮次，下方保留 v0.12.10 / v0.12.9 / v0.12.8 / v0.12.7 / v0.12.6 / v0.12.5 / v0.12.4 / v0.12.3 / v0.12.2 / v0.12.1 / v0.12.0 记录。
 >
 > 公开版说明：`archive/` 与含用户/第三方素材的截图、真实样例、PS 夹具仅保留在作者内部工作区，不随公开包分发；文中真实样例名仅用于说明验证覆盖（版权归原作者）。开源合规审核见 [LICENSE_AUDIT.md](LICENSE_AUDIT.md)。
+
+## v0.12.11 轮次（PSD 入口分流 / 多状态烘焙 / 扁平化兜底）
+
+### A. 根因取证
+- 复现截图错误 `打开工程失败：<PSD 路径>` 对应 `OpenProjectDialog`（旧仅 `.mpmask`）→ `LoadProjectFile` 的 `ReadManifestFromBytes` 失败；PSD 从未进入 `ImportPsdFileCore`。
+- `V0131`：直接 PSD 导入（`ImportPsdFileCore` + 确认窗 `DoImport`）对 `12345.psd` 在 newDoc(auto)/无底图空白/选中底图/底图+新建图层全部成功；`V0131P2`：`fs1/123/23456/4.psd` 在 newDoc/空白/底图+新建图层全部成功。PSD 追加路径 `ApplyPsdAppendToCurrent` 与底图无关；新文档 `ApplyPsdAsNewDocument` 自动准备画布/底图。
+- 结构对比：`12345.psd` 4096×4096 RGB8/RLE、4 个全画布普通像素层（3 隐藏 flags 0x0A、1 可见 0x08 作自动底图），无组/文字/调整；`60/fs1` 1024 含文字/组/调整层；`123/23456/4` 4096 混合结构。真正缺口：扁平化（0 层记录）或仅空组/调整层无像素叶 PSD。
+
+### B. 实施
+- `ProjectIO`：`OpenProjectDialog` 过滤 `mpmask,psd,psb`；新增 `OpenOrImportSelectedFile`（PSD/PSB 扩展名或 8BPS 头 → `ImportPsdFromFile`；`.mpmask` → 保存确认 + `LoadProjectFile`；失败保留具体原因 `打开工程失败：path（原因）`）；菜单/按钮/帮助文案。
+- `MaskPainterPsdBridge`：`ImportPsdFileCore` 清旧 feedback；`ApplyPsdImport` 内容可用性检查（BaseRgba / 像素叶 / MergedComposite）否则明确失败；`ApplyPsdAsNewDocument`/`ApplyPsdAppendToCurrent` 带 `basePolicy`，扁平化/无像素叶用 `MergedCompositeRgba` 兜底（自动/最底层作底图→base；全部作为图层/追加→`PSD 合成` 像素层；LayerCount/状态同步）；文档失效回落新文档。
+- 版本 0.12.11；未改 PSD codec/正常 PSD 逻辑/图片导入。
+
+### C. 验证
+- `V0131V` 17 项 PASS：`打开…` 选 12345.psd 无文档→4096+自动底图拷贝3+roots3；无底图空白→追加 4（roots5）；选中底图→追加 4（roots5，内容签名与无底图一致）；底图+新建图层→追加 4（roots6，新图层保留，签名一致）；直接 PSD 入口一致；60.psd 9 层+文字栅格化；扁平化→底图/`PSD 合成` 层+显隐恢复；CMYK/假 PSD/坏 mpmask 明确失败；图片拖入/显隐/合成/保存读取逐字节一致。
+- 自检 23+6 PASS；控制台 0 error；清理测试资产；保留用户资产（12345/60/表情参考.psd、11.png、300.jpg、用户 jpg、用户 autosave 未命名）。
 
 ## v0.12.10 轮次（拖入独立图层 / WIC 多格式）
 

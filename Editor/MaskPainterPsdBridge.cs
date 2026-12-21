@@ -77,6 +77,9 @@ namespace Yuwanovo.MaskPainter
                 SetSaveFeedback("PSD 文件不存在。", MessageType.Error);
                 return;
             }
+            // v0.12.11：新一次 PSD 导入开始时清除旧的保存/错误提示，避免旧的“打开工程失败/PSD 失败”残留误导。
+            _saveFeedback = "";
+            _saveFeedbackType = MessageType.None;
             try
             {
                 byte[] bytes = File.ReadAllBytes(absolutePath);
@@ -160,6 +163,18 @@ namespace Yuwanovo.MaskPainter
                 {
                     ExtractBottomRootAsBase(result);
                 }
+                // v0.12.11：空/无法烘焙的 PSD 明确失败，不能静默“成功导入 0 层”。合并图（MergedComposite）可作为无独立像素层 PSD 的兜底：
+                // 新文档自动/最底层作底图 → 作底图；全部作为图层或追加到当前文档 → 生成一个“PSD 合成”像素图层。
+                bool baseAvail = result.BaseRgba != null && result.BaseRgba.Length >= result.Width * result.Height * 4;
+                bool mergedAvail = result.MergedCompositeRgba != null && result.MergedCompositeRgba.Length >= result.Width * result.Height * 4;
+                bool hasLayerPixels = HasPsdPixelLeaf(result.Roots);
+                if (!baseAvail && !hasLayerPixels && !mergedAvail)
+                {
+                    error = "PSD 中没有可导入的像素内容（空 PSD，或仅含空图层/不支持的结构且无合并合成图）。";
+                    _lastPsdImportError = error;
+                    SetSaveFeedback(error, MessageType.Error);
+                    return false;
+                }
 
                 string copiedAsset = CopyImportedFile(bytes, fileName, true);
                 string displayName = Path.GetFileNameWithoutExtension(fileName);
@@ -167,20 +182,22 @@ namespace Yuwanovo.MaskPainter
                 int skipped = 0;
                 var warnings = new List<string>();
                 if (result.Warnings != null) warnings.AddRange(result.Warnings);
+                bool mergedBaseUsed = isNewDoc && result.BaseRgba == null && basePolicy != 1 && !HasPsdPixelLeaf(result.Roots) &&
+                    result.MergedCompositeRgba != null && result.MergedCompositeRgba.Length >= result.Width * result.Height * 4;
 
                 if (isNewDoc)
                 {
-                    ApplyPsdAsNewDocument(result, displayName, copiedAsset, warnings, out skipped);
+                    ApplyPsdAsNewDocument(result, displayName, copiedAsset, warnings, out skipped, basePolicy);
                 }
                 else
                 {
-                    ApplyPsdAppendToCurrent(result, warnings, out skipped);
+                    ApplyPsdAppendToCurrent(result, warnings, out skipped, basePolicy);
                 }
                 string forcedInfo = result.ForcedRasterizations != null && result.ForcedRasterizations.Count > 0 ? ("，强制栅格化 " + result.ForcedRasterizations.Count + " 项") : "";
                 string skipInfo = skipped > 0 ? ("，跳过空层 " + skipped + " 个") : "";
                 string copyInfo = !string.IsNullOrEmpty(copiedAsset) ? "；PSD 副本 " + copiedAsset : "";
                 string baseInfo = isNewDoc
-                    ? (result.Base != null ? "；底图=「" + ShortenName(result.Base.Name, 12) + "」" : "；无底图（透明底）")
+                    ? (result.Base != null ? "；底图=「" + ShortenName(result.Base.Name, 12) + "」" : (mergedBaseUsed ? "；底图=PSD 合并合成图" : "；无底图（透明底）"))
                     : "；保持现有底图不变，PSD 全部作为图层";
                 SetStatus("已导入 PSD「" + fileName + "」：" + result.Width + "×" + result.Height + "，图层 " + result.LayerCount + forcedInfo + skipInfo + baseInfo + copyInfo + "；保留分层未合并。" +
                           (warnings.Count > 0 ? " 警告 " + warnings.Count + " 条（导入报告见控制台/状态）" : ""), warnings.Count > 0 ? MessageType.Warning : MessageType.Info);
@@ -393,7 +410,21 @@ namespace Yuwanovo.MaskPainter
             return node;
         }
 
-        private void ApplyPsdAsNewDocument(PsdImportResult result, string displayName, string copiedAsset, List<string> warnings, out int skipped)
+        /// <summary>v0.12.11：PSD 结果树中是否存在可用的像素叶（有 RGBA 缓冲且尺寸有效）。</summary>
+        private static bool HasPsdPixelLeaf(List<PsdLayer> roots)
+        {
+            if (roots == null) return false;
+            for (int i = 0; i < roots.Count; i++)
+            {
+                PsdLayer l = roots[i];
+                if (l == null) continue;
+                if (l.IsGroup) { if (HasPsdPixelLeaf(l.Children)) return true; }
+                else if (l.Rgba != null && l.Width > 0 && l.Height > 0 && l.Rgba.Length >= l.Width * l.Height * 4) return true;
+            }
+            return false;
+        }
+
+        private void ApplyPsdAsNewDocument(PsdImportResult result, string displayName, string copiedAsset, List<string> warnings, out int skipped, int basePolicy = 0)
         {
             skipped = 0;
             int W = result.Width, H = result.Height;
@@ -408,6 +439,12 @@ namespace Yuwanovo.MaskPainter
                 if (result.BaseRgba != null && result.BaseRgba.Length >= W * H * 4)
                 {
                     _basePixels = ConvertPsdRgbaToHost(result.BaseRgba, W, H);
+                }
+                else if (basePolicy != 1 && !HasPsdPixelLeaf(result.Roots) && result.MergedCompositeRgba != null && result.MergedCompositeRgba.Length >= W * H * 4)
+                {
+                    // v0.12.11：无独立像素层（如已合并/扁平化、仅组/调整层）时用 PSD 合并合成图作底图，保证新文档可见。
+                    _basePixels = ConvertPsdRgbaToHost(result.MergedCompositeRgba, W, H);
+                    if (warnings != null) warnings.Add("PSD 无独立像素图层，已使用合并合成图作为底图。");
                 }
                 _basePixelsFor = null;
                 _baseSource = BaseSourceKind.ImportedImage;
@@ -428,6 +465,27 @@ namespace Yuwanovo.MaskPainter
                         MaskLayerNode n = ConvertPsdLayerToHost(result.Roots[i], W, H, W, H, 0, 0, warnings, ref skipped);
                         if (n != null) _layerRoots.Add(n);
                     }
+                }
+                // v0.12.11：选择“全部作为图层（透明底图）”且 PSD 没有可像素叶时，用合并合成图生成一个可编辑像素图层（不静默丢图）。
+                MaskLayerNode firstLeaf = null;
+                CollectFirstPixelLeaf(_layerRoots, ref firstLeaf);
+                if (firstLeaf == null && basePolicy == 1 && result.MergedCompositeRgba != null && result.MergedCompositeRgba.Length >= W * H * 4)
+                {
+                    _layerRoots.Add(new MaskLayerNode
+                    {
+                        id = _nextNodeId++,
+                        name = "PSD 合成",
+                        isGroup = false,
+                        visible = true,
+                        expanded = true,
+                        opacity = 255,
+                        blendMode = MaskBlend.Normal,
+                        x = 0, y = 0, w = W, h = H,
+                        pixels = ConvertPsdRgbaToHost(result.MergedCompositeRgba, W, H),
+                        thumbnailDirty = true
+                    });
+                    if (result.LayerCount <= 0) result.LayerCount = 1;
+                    if (warnings != null) warnings.Add("PSD 无独立像素图层，已使用合并合成图创建一个像素图层「PSD 合成」。");
                 }
                 if (_layerRoots.Count == 0)
                 {
@@ -492,12 +550,12 @@ namespace Yuwanovo.MaskPainter
             }
         }
 
-        private void ApplyPsdAppendToCurrent(PsdImportResult result, List<string> warnings, out int skipped)
+        private void ApplyPsdAppendToCurrent(PsdImportResult result, List<string> warnings, out int skipped, int basePolicy = 0)
         {
             skipped = 0;
             if (!HasValidMaskData())
             {
-                ApplyPsdAsNewDocument(result, "PSD", "", warnings, out skipped);
+                ApplyPsdAsNewDocument(result, "PSD", "", warnings, out skipped, basePolicy);
                 return;
             }
             int docW = _maskW, docH = _maskH;
@@ -512,6 +570,31 @@ namespace Yuwanovo.MaskPainter
                     MaskLayerNode n = ConvertPsdLayerToHost(result.Roots[i], psdW, psdH, docW, docH, offsetX, offsetY, warnings, ref skipped);
                     if (n != null) hostRoots.Add(n);
                 }
+            }
+            // v0.12.11：无像素叶（扁平化 PSD / 仅空组、调整、空层）但存在合并合成图 → 生成一个“PSD 合成”像素图层，避免追加 0 层却报成功。
+            MaskLayerNode appendedLeaf = null;
+            CollectFirstPixelLeaf(hostRoots, ref appendedLeaf);
+            if (appendedLeaf == null && result.MergedCompositeRgba != null && result.MergedCompositeRgba.Length >= psdW * psdH * 4)
+            {
+                var mergedLayer = new MaskLayerNode
+                {
+                    id = _nextNodeId++,
+                    name = "PSD 合成",
+                    isGroup = false,
+                    visible = true,
+                    expanded = true,
+                    opacity = 255,
+                    blendMode = MaskBlend.Normal,
+                    x = offsetX,
+                    y = offsetY,
+                    w = psdW,
+                    h = psdH,
+                    pixels = ConvertPsdRgbaToHost(result.MergedCompositeRgba, psdW, psdH),
+                    thumbnailDirty = true
+                };
+                hostRoots.Insert(0, mergedLayer);
+                if (result.LayerCount <= 0) result.LayerCount = 1;
+                if (warnings != null) warnings.Add("PSD 无独立像素图层，已使用合并合成图创建一个像素图层「PSD 合成」。");
             }
             if (hostRoots.Count == 0)
             {

@@ -706,7 +706,7 @@ namespace Yuwanovo.MaskPainter
                 GUILayout.Label("保存 / 导出", EditorStyles.boldLabel);
                 GUILayout.FlexibleSpace();
                 // v0.12.8：给“打开…/新建”足够宽度，避免中文/省略号被裁切
-                if (GUILayout.Button(new GUIContent("打开…", "打开 .mpmask 工程（Ctrl+O）"), EditorStyles.miniButton, GUILayout.Width(58f), GUILayout.Height(20f))) OpenProjectDialog();
+            if (GUILayout.Button(new GUIContent("打开…", "打开 .mpmask 工程，或直接选择 .psd/.psb 进行分层烘焙导入（Ctrl+O）"), EditorStyles.miniButton, GUILayout.Width(58f), GUILayout.Height(20f))) OpenProjectDialog();
                 GUILayout.Space(3f);
                 if (GUILayout.Button(new GUIContent("新建", "新建空白文档（1024×1024，透明底图）"), EditorStyles.miniButton, GUILayout.Width(48f), GUILayout.Height(20f))) NewBlankDocument(1024, 1024);
             }

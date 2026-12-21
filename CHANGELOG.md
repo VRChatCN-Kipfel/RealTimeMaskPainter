@@ -1,5 +1,34 @@
 # 更新日志（CHANGELOG）
 
+## v0.12.11 — PSD 导入修复：“打开…”支持 PSD / 无底图与新建图层均可烘焙 / 扁平化 PSD 兜底（2026-12-21）
+
+> 截图 `打开工程失败：C:/Users/.../Pictures/12345.psd` 的根因是 **`打开…`/Ctrl+O 只接受 `.mpmask`**，选 PSD 在 `LoadProjectFile` 头部校验即失败（先于 PSD 解析/底图/烘焙）；PSD 导入入口本身不依赖预选底图（12345.psd 无文档/无底图/选中底图/新建图层均实测成功）。本轮修复入口分流、补齐扁平化/无像素叶 PSD 的合并图兜底与空 PSD 明确失败。`V0131V` **17 项 PASS**；自检 23+6 PASS；未创建 tag/Release。
+
+### 1. 根因（失败阶段与结构差异）
+- **失败阶段 = 文件入口/工程打开**：`OpenProjectDialog` 旧实现 `OpenFilePanel("打开工程 (.mpmask)", dir, "mpmask")` + `LoadProjectFile(path)`；`LoadProjectFile` 先 `ReadManifestFromBytes` 校验 MPK1，PSD 的 8BPS 内容从未进入 PSD 导入。`打开工程失败：<PSD 路径>` 即此处输出，**与底图/画布/烘焙无关**，任何 PSD 走该按钮都会失败。
+- **成功路径**：`添加 PSD…`/拖入 PSD/`添加图片…` 选 PSD → `ImportPsdFileCore → MaskPainterPsdImportWindow → ApplyPsdImport`。已有文档（无底图/选中底图/新建图层）走同一 `ApplyPsdAppendToCurrent`（全部图层追加；不依赖底图）；无有效文档走 `ApplyPsdAsNewDocument`（自动底图+PSD 画布）。因此无底图/新建图层不需要额外准备画布或底图。
+- **“部分 PSD”结构**：`12345.psd` = 4096×4096 RGB8/RLE，4 个全画布普通像素层（3 隐藏 flags 0x0A、1 可见 0x08 作为自动底图），无组/文字/调整；`60.psd`/`fs1.psd` = 1024，含文字/组/调整层/偏移层；`123/23456/4.psd` = 4096 混合结构。通过 PSD 导入入口在无文档/无底图/底图+新建图层**全部成功**（V0131/V0131P2）。真正的结构缺口是**扁平化 PSD（0 图层记录，仅合并合成图）或仅有空组/调整层无像素叶**：旧逻辑新文档自动底图会变透明底（合并图被忽略）、已有文档追加会 0 层却报成功；本轮用 `MergedCompositeRgba` 兜底修复。
+
+### 2. 改动
+- **`ProjectIO`**：`OpenProjectDialog` 文件框改为 `打开工程 / 导入 PSD`，过滤 `mpmask,psd,psb`；新增 `OpenOrImportSelectedFile(path)`：`.psd/.psb` 或 8BPS 文件头 → `ImportPsdFromFile`（不要求预选底图；不先弹保存确认）；`.mpmask` → `ConfirmSaveBeforeLeave` + `LoadProjectFile`；`.mpmask` 失败保留具体原因：`打开工程失败：<path>（<原因>）`。菜单/保存栏提示/帮助同步。
+- **`MaskPainterPsdBridge`**：
+  * `ImportPsdFileCore` 开始时清空旧 `_saveFeedback`，避免旧的“打开工程失败”残留。
+  * `ApplyPsdImport` 增加内容可用性检查（BaseRgba / 像素叶 / MergedCompositeRgba 至少其一）；否则明确失败 `PSD 中没有可导入的像素内容（空 PSD，或仅含空图层/不支持的结构且无合并合成图）。`
+  * 扁平化/无像素叶 PSD 兜底：新文档自动/最底层作底图 → 合并合成图作 `_basePixels`（状态 `底图=PSD 合并合成图`）；全部作为图层 → 生成 `PSD 合成` 像素层；已有文档/底图/新建图层追加 → 根列表顶部追加 `PSD 合成` 像素层（结构撤销可撤销）；`LayerCount`/状态同步；`basePolicy` 传入两个 apply 方法；`ApplyPsdAppendToCurrent` 文档失效时按同策略回落新文档。
+- **未改**：PSD 编解码 11 文件、正常 PSD 底图/烘焙逻辑、图片/PSD 资源复制、普通图片导入、图层显隐/合成/保存读取。
+
+### 3. 验证
+- `V0131V` **17 项 PASS**：`打开…` 选 12345.psd：无文档→4096 新文档、自动底图 `图层 1 拷贝 3`、3 roots；无底图空白→追加 4 层（roots 5）；选中贴图底图→追加 4 层（roots 5，PSD 内容签名与无底图一致）；底图+新建图层→追加 4 层（roots 6，新图层保留，签名一致）；直接 PSD 入口回归；60.psd 9 层+文字栅格化；扁平化 PSD→合并图底图/`PSD 合成` 层+显隐恢复；CMYK→明确 `PSD 解析失败…8-bit`；假 PSD→`不是有效的 PSD 文件`；无效 mpmask→具体原因；图片拖入独立层、隐藏/显示、工程保存读取逐字节一致。
+- `V0131`/`V0131P2`：直接 PSD 导入读取 12345/60/fs1/123/23456/4 在无文档/无底图/底图+新建图层均成功；结构对比见上。
+- 自检 23+6 PASS；控制台 0 error；用户 PSD/图片资产保留（12345.psd、60.psd、表情参考.psd、11.png、300.jpg、用户 jpg）；测试复制的 fs1/123/23456/4/flat 与 full_rgba 已清；旧 v0.12.10 已移除。
+
+### 4. 仍不支持/限制
+- PSD 仅 8-bit RGB/灰度；CMYK/Lab/索引色/16-bit/32-bit/PSB v2 明确 `PSD 解析失败`。
+- 空 PSD 或既无像素层也无合并合成图 → 明确失败；仅空组/调整层且无合并图 → 失败；有合并图 → 兜底。
+- 超大（>8192 或内存不足）明确错误；调整/文字/形状/智能对象按缓存像素烘焙、组效果近似（旧限制）。
+- `打开…` 支持 `.mpmask/.psd/.psb`；普通图片仍走拖入/`添加图片…`/`设为底图…`。
+- OS 级文件对话框点击未自动化（`OpenOrImportSelectedFile` + 确认窗 `DoImport` 同路径验证）。
+
 ## v0.12.10 — 拖入图片新增独立图层 / WEBP·PNG·TIFF 等多格式导入（2026-12-21）
 
 > 修复两个拖拽导入问题：① 已选中工程图片时拖入外部图片被合并进当前图层；② WEBP/TIFF 等被扩展名白名单拒绝且静默失败（PNG 16-bit/调色板等变体亦可能失败）。`V0130` **20 项 PASS**；真实窗口 4 图层实拍；自检 23+6 PASS；未创建 tag/Release。

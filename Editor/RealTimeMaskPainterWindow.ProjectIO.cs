@@ -15,7 +15,7 @@ namespace Yuwanovo.MaskPainter
     public sealed partial class RealTimeMaskPainterWindow
     {
         private const string ProjectMagic = "MPK1";
-        private const string AppVersionLabel = "0.12.10";
+        private const string AppVersionLabel = "0.12.11";
 
         [Serializable]
         private sealed class ProjectLayerRec
@@ -308,7 +308,7 @@ namespace Yuwanovo.MaskPainter
         // 保存 / 另存 / 打开（菜单与快捷键入口）
         // ------------------------------------------------------------
 
-        [MenuItem("实时蒙版绘制/打开工程…", false, 20)]
+        [MenuItem("实时蒙版绘制/打开工程 / 导入 PSD…", false, 20)]
         private static void MenuOpenProject()
         {
             RealTimeMaskPainterWindow w = GetOrOpenWindow();
@@ -372,15 +372,51 @@ namespace Yuwanovo.MaskPainter
 
         private void OpenProjectDialog()
         {
-            if (!ConfirmSaveBeforeLeave("打开工程")) return;
             string dir = MaskPainterSettings.LastProjectDir;
             if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) dir = MaskPainterSettings.ProjectRoot;
             Directory.CreateDirectory(dir);
-            string path = EditorUtility.OpenFilePanel("打开工程 (.mpmask)", dir, "mpmask");
+            string path = EditorUtility.OpenFilePanelWithFilters("打开工程 / 导入 PSD", dir,
+                new[] { "工程 / PSD（.mpmask / .psd / .psb）", "mpmask,psd,psb", "蒙版工程（.mpmask）", "mpmask", "PSD 分层导入（.psd / .psb）", "psd,psb" });
             if (string.IsNullOrEmpty(path)) return;
             MaskPainterSettings.LastProjectDir = Path.GetDirectoryName(path);
+            OpenOrImportSelectedFile(path);
+        }
+
+        /// <summary>
+        /// v0.12.11：“打开…/Ctrl+O”选择的文件按类型分流：
+        /// .psd/.psb（扩展名或 8BPS 文件头）→ PSD 分层导入（不依赖预选底图；由 PSD 导入确认窗按当前/新文档准备画布与底图）；
+        /// 其它 → .mpmask 工程读取（保存前确认；失败保留具体原因，不再把 PSD 误报为“打开工程失败”）。
+        /// </summary>
+        private void OpenOrImportSelectedFile(string path)
+        {
+            if (string.IsNullOrEmpty(path)) return;
+            bool isMpmask = MaskImageIo.ExtensionOf(path) == ".mpmask";
+            bool isPsd = !isMpmask && MaskImageIo.IsPsdPath(path);
+            if (!isMpmask && !isPsd)
+            {
+                try
+                {
+                    using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                    {
+                        byte[] head = new byte[4];
+                        if (fs.Read(head, 0, 4) == 4 && head[0] == (byte)'8' && head[1] == (byte)'B' && head[2] == (byte)'P' && head[3] == (byte)'S') isPsd = true;
+                    }
+                }
+                catch { }
+            }
+            if (isPsd)
+            {
+                ImportPsdFromFile(path);
+                return;
+            }
+            if (!ConfirmSaveBeforeLeave("打开工程")) return;
+            _saveFeedback = "";
+            _saveFeedbackType = MessageType.None;
             if (!LoadProjectFile(path, false))
-                SetSaveFeedback("打开工程失败：" + path, MessageType.Error);
+            {
+                string detail = _saveFeedback;
+                SetSaveFeedback("打开工程失败：" + path + (string.IsNullOrEmpty(detail) ? "" : "（" + detail + "）"), MessageType.Error);
+            }
         }
 
         private void NewBlankDocument(int width, int height)

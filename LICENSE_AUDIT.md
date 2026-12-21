@@ -1,9 +1,9 @@
-# 开源许可证审核报告 — RealTimeMaskPainter v0.12.10
+# 开源许可证审核报告 — RealTimeMaskPainter v0.12.11
 
-- 审核日期：2026-12-19 ~ 2026-12-21（v0.12.0 交付前/后复核；v0.12.1 增量复核见 §10；v0.12.2 增量复核见 §11；v0.12.3 增量复核见 §13；v0.12.4 增量复核见 §14；v0.12.5 增量复核见 §15；v0.12.6 增量复核见 §16；v0.12.7 增量复核见 §17；v0.12.8 增量复核见 §18；v0.12.9 增量复核见 §19；v0.12.10 增量复核见 §20）
-- 审核对象：`<plugin-repo>`（源码+文档）、`<delivery-package>/`、`RealTimeMaskPainter_v0.12.10.unitypackage`、`RealTimeMaskPainter_v0.12.10.zip`、开发期参考素材/工作区（`<internal-workspace>/`，不随包分发）
+- 审核日期：2026-12-19 ~ 2026-12-21（v0.12.0 交付前/后复核；v0.12.1 增量复核见 §10；v0.12.2 增量复核见 §11；v0.12.3 增量复核见 §13；v0.12.4 增量复核见 §14；v0.12.5 增量复核见 §15；v0.12.6 增量复核见 §16；v0.12.7 增量复核见 §17；v0.12.8 增量复核见 §18；v0.12.9 增量复核见 §19；v0.12.10 增量复核见 §20；v0.12.11 增量复核见 §21）
+- 审核对象：`<plugin-repo>`（源码+文档）、`<delivery-package>/`、`RealTimeMaskPainter_v0.12.11.unitypackage`、`RealTimeMaskPainter_v0.12.11.zip`、开发期参考素材/工作区（`<internal-workspace>/`，不随包分发）
 - 审核范围：第三方代码/算法/文档参考的许可证与归属；交付包中第三方代码/素材/二进制；GPL/AGPL 等 copyleft 风险；文档/截图/测试样例的版权与隐私；MIT/BSD/Apache 义务履行（版权声明、许可文本随附、NOTICE、商标）。
-- 结论：**可开源发布（低残余风险）**。未发现 GPL/AGPL 或未声明第三方代码；审核发现并已整改：交付包截图含第三方/用户美术、许可声明不完整/个别版权信息不准确、文档含本机绝对路径与内部证据、unitypackage 未随附 MIT 许可文本。整改后公开包仅含原创代码 + 文档 + 许可声明（无样例/截图/参考源码）。**v0.12.1 增量复核（§10）、v0.12.2 增量复核（§11）、v0.12.3 增量复核（§13）、v0.12.4 增量复核（§14）、v0.12.5 增量复核（§15）、v0.12.6 增量复核（§16）、v0.12.7 增量复核（§17）、v0.12.8 增量复核（§18）、v0.12.9 增量复核（§19）与 v0.12.10 增量复核（§20）：仅修改本项目原创代码与文档，未新增第三方代码/素材/依赖；PSD codec 11 文件与许可文件未改；验证截图不随公开包分发（v0.12.1 为自绘图案，v0.12.2~v0.12.10 为真实窗口实拍，仅内部证据）；结论维持“可开源发布（低残余风险）”。** 本报告为工程合规审核，不构成法律意见；商业/高风险发布建议由律师复核。
+- 结论：**可开源发布（低残余风险）**。未发现 GPL/AGPL 或未声明第三方代码；审核发现并已整改：交付包截图含第三方/用户美术、许可声明不完整/个别版权信息不准确、文档含本机绝对路径与内部证据、unitypackage 未随附 MIT 许可文本。整改后公开包仅含原创代码 + 文档 + 许可声明（无样例/截图/参考源码）。**v0.12.1 增量复核（§10）、v0.12.2 增量复核（§11）、v0.12.3 增量复核（§13）、v0.12.4 增量复核（§14）、v0.12.5 增量复核（§15）、v0.12.6 增量复核（§16）、v0.12.7 增量复核（§17）、v0.12.8 增量复核（§18）、v0.12.9 增量复核（§19）、v0.12.10 增量复核（§20）与 v0.12.11 增量复核（§21）：仅修改本项目原创代码与文档，未新增第三方代码/素材/依赖；PSD codec 11 文件与许可文件未改；验证截图不随公开包分发（v0.12.1 为自绘图案，v0.12.2~v0.12.11 为真实窗口实拍，仅内部证据）；结论维持“可开源发布（低残余风险）”。** 本报告为工程合规审核，不构成法律意见；商业/高风险发布建议由律师复核。
 
 ---
 
@@ -358,3 +358,27 @@
 - **公开 zip**：`RealTimeMaskPainter_v0.12.10.zip` — **59 条目**（Editor 46 文件 + 11 文档 + `.gitignore` + unitypackage）；不含截图/内部证据/测试文件/`.meta`/SHA256SUMS；大小与 SHA-256 记于 `SHA256SUMS.txt`。
 - **清理与用户数据**：`Assets/Editor/MaskPainterDev/`（`DEBUG/V0130/*`）、测试复制的 `full_*` 图片、`Assets/MaskPainter/Masks`、测试 autosave、`MaskPainterPackageTmp.cs`、探针临时 EditorPrefs 已清；用户 `MaskPainterProjects/` 6 文件哈希一致；`Assets/MaskPainter/Images/` 仅余用户 jpg（819,488 B）；编译/自检 0 error；场景未保存（标题无 `*`）；窗口关闭；`Editor/Psd` 冻结哈希不变；未创建 tag/Release。
 - **如实声明**：OS 级资源管理器拖拽手势未自动化（走同一 `ProcessDroppedFiles` 入口与 UI 实拍）；APNG/HEIC/AVIF/JXL 无实际样本；PNG 8/16-bit/调色板、WEBP 有损/无损、TIFF raw/LZW/Deflate、GIF、ICO 已用真实文件验证；`V0130` 20 项 PASS；菜单“添加图片…”保留原合并语义（拖入改为新独立图层）。
+
+---
+
+## 21. v0.12.11 增量复核（PSD 入口分流 / 多状态烘焙 / 扁平化兜底）（2026-12-21）
+
+### 21.1 变更范围
+
+- **改动文件（4 个代码文件，均本项目原创）**：`RealTimeMaskPainterWindow.ProjectIO.cs`（`OpenProjectDialog` 过滤/分流、`OpenOrImportSelectedFile`、失败原因保留、版本 0.12.11）、`MaskPainterPsdBridge.cs`（`ImportPsdFileCore` 清旧反馈、内容可用性检查、扁平化/无像素叶 `MergedCompositeRgba` 兜底、`basePolicy` 传入、`LayerCount`/状态）、`RealTimeMaskPainterWindow.cs`（类注释/帮助文案）、`RealTimeMaskPainterWindow.UX.cs`（保存栏“打开…”提示）；另同步文档与重打包。
+- **未改动**：`Editor/Psd/*.cs` 11 文件冻结 codec、`Shaders/MaskPainterCompose.shader`、`MaskImageIo.cs`（WIC 解码）、`LICENSE.md`、根 `LICENSE`/`NOTICE`、两套 `*SelfTest.cs`、普通图片/拖入独立图层逻辑、调色器/滑块/棋盘格/混合模式/撤销重做实现；未新增文件/第三方依赖（仍 46 文件 / 49 pathname / zip 59 条目）。
+- **测试素材**：使用用户 `Pictures/12345.psd`（截图样本）、`60.psd`、`fs1.psd`、`123.psd`、`23456.psd`、`4.psd` 做导入验证（仅读取原件；PSD 副本复制到 `Assets/MaskPainter/PSD/` 的测试文件已清理：`fs1/123/23456/4/flat.psd`；用户 `12345.psd`/`60.psd`/`表情参考.psd` 保留）；另生成内部测试用 `flat.psd`（扁平化，0 层记录）与 `cmyk.psd`（CMYK 不支持样本），仅在内部工作区/测试后删除副本，不随包分发。
+
+### 21.2 合规结论
+
+- 本轮无新增第三方代码/库/二进制/素材/字体/图片；PSD codec 11 文件与所有许可文件未改；仍为 MIT、Editor-only、运行时零第三方依赖。
+- `OpenOrImportSelectedFile`（文件入口分流）、`MergedCompositeRgba` 兜底（使用本插件 codec 已解析的合并合成图）、内容可用性检查均为本项目原创实现；无参考/复制 GitHub 源码。
+- 截图/样本：用户 `12345.psd` 等仅作验证输入，不进入公开包；`Pictures` 原文件未修改；`Assets/MaskPainter/PSD` 中测试复制文件已清。
+- **GitHub 许可证/合规风险**：低/无新增义务；维持“可开源发布（低残余风险）”。
+
+### 21.3 交付校验
+
+- **unitypackage**：`RealTimeMaskPainter_v0.12.11.unitypackage` — **324,792 bytes**；SHA-256 `3B6B2F603A971CDFE3668FF9C56FD0A57D925EEA5CBD16197D74E7ABA42E8C50`；解包 49 pathname = 46 文件 + 3 目录；46 asset 与 dist `Editor/` 逐一致（0 mismatch）。
+- **公开 zip**：`RealTimeMaskPainter_v0.12.11.zip` — 59 条目（Editor 46 文件 + 11 文档 + `.gitignore` + unitypackage）；不含用户 PSD/测试图/截图/内部证据/SHA256SUMS；大小与 SHA-256 记于 `SHA256SUMS.txt`。
+- **清理/用户数据**：探针 `Assets/Editor/MaskPainterDev/`、测试复制的 PSD/图片、`Assets/MaskPainter/Masks`、打包脚本、临时 EditorPrefs 已清；`MaskPainterProjects/Autosave` 原 6 文件内容与备份一致，保留用户新增 `autosave_f124...未命名`；用户资产 `Assets/MaskPainter/PSD/{12345,60,表情参考}.psd`、`Images/{11.png,300.jpg,用户jpg}` 保留；编译/自检 0 error；场景未保存；窗口关闭；`Editor/Psd` 冻结哈希不变；未创建 tag/Release。
+- **如实声明**：OS 级 `打开…` 文件框输入未自动化（同分流 `OpenOrImportSelectedFile` + 确认窗 `DoImport` 验证）；真实 PSD 确认窗截图未新增；样本 `12345.psd` 等仅通过 PSD 导入入口测试（`打开…` 新路由与直接 PSD 入口），根因取证见 `VALIDATION_REPORT.md §0`。
