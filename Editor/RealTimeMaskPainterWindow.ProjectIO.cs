@@ -15,7 +15,7 @@ namespace Yuwanovo.MaskPainter
     public sealed partial class RealTimeMaskPainterWindow
     {
         private const string ProjectMagic = "MPK1";
-        private const string AppVersionLabel = "0.12.9";
+        private const string AppVersionLabel = "0.12.10";
 
         [Serializable]
         private sealed class ProjectLayerRec

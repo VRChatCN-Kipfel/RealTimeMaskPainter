@@ -17,7 +17,7 @@
 ![Platform](https://img.shields.io/badge/platform-Windows%2010%20x64-0ea5e9.svg)
 ![Editor-only](https://img.shields.io/badge/Editor--only-yes-8b5cf6.svg)
 ![Runtime deps](https://img.shields.io/badge/runtime%20deps-0-ffb86b.svg)
-![Version](https://img.shields.io/badge/version-v0.12.9-7c5cff.svg)
+![Version](https://img.shields.io/badge/version-v0.12.10-7c5cff.svg)
 ![GitHub](https://img.shields.io/badge/GitHub-VRChatCN--Kipfel%2FRealTimeMaskPainter-181717.svg?logo=github&logoColor=white)
 
 **[详细使用指南](USER_GUIDE.md) · [更新日志](CHANGELOG.md) · [验证报告](VALIDATION_REPORT.md) · [PSD 互通报告](PSD_CODEC_REPORT.md) · [仓库规范](AGENTS.md) · [许可审核](LICENSE_AUDIT.md)**
@@ -37,6 +37,7 @@ RealTimeMaskPainter 把这个循环搬进了 Unity 编辑器：
 - 🎨 **PS 式调色器 + 更顺手的面板**：点击前景/背景色块打开调色器（HSL / RGB / 色号输入，默认 12 色 + “我的色号”可添加/移除并本机持久化）；`设置` 移到顶部工具栏；图层面板移除上下移箭头，统一用拖动排序；多处面板长说明已精简、文案已校正。
 - 🎨 **拾色器参照 PS 重做 + 图层填充/不透明度**：调色器新增左侧色域（饱和度×明度）与竖向色相条，右侧新的/当前预览、HSL/RGB/色号输入，底部默认色板 + 我的色号；图层面板新增不透明度/填充滑块（接入 CPU/GPU 合成、撤销与 `.mpmask`，拖动实时反映画布）；图层与保存按钮尺寸修正不再裁切。
 - ♟️ **透明棋盘格 + 图层混合模式 + 撤销/重做**：画布透明/半透明区域显示白/浅灰棋盘格（仅观察，不参与导出/保存/选区）；图层面板新增 26 种混合模式下拉（正常/正片叠底/滤色/叠加/变暗/变亮…），真实参与 CPU/GPU 合成；补齐重做（Ctrl+Shift+Z / Ctrl+Y，菜单/工具栏/工具条按钮），混合模式/不透明度/填充/排序/像素等均可撤销重做。
+- 🖼️ **拖入图片=独立图层 + WEBP/TIFF 等多格式**：已有工程时从资源管理器拖入图片会新增顶层独立图层（不再合并/覆盖当前选中层；空工程仍以图片新建工程）；新增 Windows WIC 解码，支持 PNG/APNG、JPG、TGA、BMP、GIF、WEBP（有损/无损）、TIFF、ICO、HEIC/HEIF、AVIF、JXL 等；不支持的格式给出明确提示，非原生格式转存 PNG 资源。
 - 🧱 **不只是单层蒙版**：PS 式图层、分组、不透明度、26 种混合模式、**画布外像素保留不裁切**，以及多图层/分组同时自由变换。
 - 🔄 **PSD 双向互通**：纯 C# 编解码（不调用 Photoshop）；导入分组/隐藏/剪贴/调整/效果/文字缓存/智能对象缓存/蒙版，导出像素层+组+隐藏层+合并图+底图标记，并可回导验证。
 - ⚡ **为 2K/4K 贴图设计**：GPU 合成（GPU 优先 / 自动 / CPU 优先，自动回退）+ CPU 参考真值；2048² 多图层合成从秒级降到毫秒级。

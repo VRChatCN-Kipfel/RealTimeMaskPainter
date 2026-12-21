@@ -1,8 +1,8 @@
-# 验证报告 — RealTimeMaskPainter v0.12.9
+# 验证报告 — RealTimeMaskPainter v0.12.10
 
-- 日期：2026-12-19 ~ 2026-12-21（v0.12.0 最终回归 12-19 16:48–16:51；v0.12.1 修复回归 12-19 16:55–17:40；v0.12.2 性能/钢笔/底图回归 12-19 19:43–21:15；v0.12.3 默认底图层回归 12-20 18:36–19:45；v0.12.4 UV 区域快速选择回归 12-20 19:55–20:30；v0.12.5 界面/边缘拓补回归 12-20 20:20–21:10；v0.12.6 补洞/覆盖层回归 12-20 20:40–21:30；v0.12.7 界面/调色器回归 12-20 21:25–22:05；v0.12.8 拾色器/图层滑块/按钮尺寸回归 12-21 20:00–20:45；v0.12.9 棋盘格/混合模式/重做回归 12-21 20:25–21:30）
+- 日期：2026-12-19 ~ 2026-12-21（v0.12.0 最终回归 12-19 16:48–16:51；v0.12.1 修复回归 12-19 16:55–17:40；v0.12.2 性能/钢笔/底图回归 12-19 19:43–21:15；v0.12.3 默认底图层回归 12-20 18:36–19:45；v0.12.4 UV 区域快速选择回归 12-20 19:55–20:30；v0.12.5 界面/边缘拓补回归 12-20 20:20–21:10；v0.12.6 补洞/覆盖层回归 12-20 20:40–21:30；v0.12.7 界面/调色器回归 12-20 21:25–22:05；v0.12.8 拾色器/图层滑块/按钮尺寸回归 12-21 20:00–20:45；v0.12.9 棋盘格/混合模式/重做回归 12-21 20:25–21:30；v0.12.10 拖拽导入/多格式回归 12-21 21:00–21:20）
 - 环境：Windows 10 64-bit；Unity **2022.3.22f1**（工程 `<local-unity-project>`，Built-in 管线，Linear，场景 `Assets/5-31-1.unity`）；CPU i5-14600KF（20 线程）；GPU AMD Radeon RX 6900 XT 16 GB（D3D11，Shader Model 5.0）；Photoshop 2023 24.5.0（仅对照/夹具）。显示器 125% 缩放。
-- 交付物：`RealTimeMaskPainter_v0.12.9.unitypackage`（42 个 `.cs` + `Shaders/MaskPainterCompose.shader` + asmdef + `LICENSE.md` + `THIRD_PARTY_NOTICES.md`，共 46 文件 + `.meta`，含 `Psd/`）、源码目录、zip、公开文档与许可声明。
+- 交付物：`RealTimeMaskPainter_v0.12.10.unitypackage`（42 个 `.cs` + `Shaders/MaskPainterCompose.shader` + asmdef + `LICENSE.md` + `THIRD_PARTY_NOTICES.md`，共 46 文件 + `.meta`，含 `Psd/`）、源码目录、zip、公开文档与许可声明。
 - 构建：离线 `compile_check`（Unity 自带 Roslyn + netstandard 2.1）0 error；Unity 编辑器编译 0 error；剩余仅非阻断 warning（旧字段未使用、PSD 内一处未使用变量、PSD 报告已知项）。
 
 > 开发期探针位于 `Assets/Editor/MaskPainterDev/`，最终交付前已全部删除；生产自检保留在插件菜单。原始 PSD/截图/日志在 `<internal-evidence>/`，PSD 独立验证证据见 `<internal-evidence>/psd_codec/`（随 `PSD_CODEC_REPORT.md` 引用）。
@@ -11,7 +11,55 @@
 
 ---
 
-## 0. v0.12.9 画布棋盘格 / 混合模式 / 撤销+重做验证（本次，相对 v0.12.8）
+## 0. v0.12.10 拖入独立图层 / 多格式导入验证（本次，相对 v0.12.9）
+
+> 要求：① 选中工程图片后外部拖入图片应新增独立图层（不合并/覆盖当前层）；无选中图片时保持原行为；② WEBP/PNG/TIFF 等常见格式可拖入；不支持的格式明确提示；修复根因并补充可复现验证。`V0130`（20 项，已清理）；证据 `<internal-evidence>/v0130_*`（测试图 `v0130_test/img` 保留内部）。
+
+### 0.1 根因与改动（摘要）
+
+- 问题一：`ImportDecodedImage` 对已有文档的选中像素层走 `BeginTransformImportIntoLayer`（v0.12.1 菜单行为）；拖入 `ProcessDroppedFiles` 复用同路径 → 合并/覆盖。修复：拖入传 `forceNewLayer=true`，已有工程一律 `AddImageLayer(..., rootTop:true)` 新增顶层独立图层；空工程仍 `CreateDocumentFromImageBase`；菜单“添加图片…”保留原合并行为。
+- 问题二：`IsSupportedImageExtension`/`TryDecode` 仅 PNG/JPG/TGA/BMP；拖拽白名单静默拒绝；PNG/JPG 只靠 Unity `LoadImage`；`CopyImportedFile` 对白名单外原字节改 `.png` 会坏文件。修复：Windows WIC 解码（`CoCreateInstance` + `SHCreateMemStream` + `CreateDecoderFromStream/GetFrame/CopyPixels`；COM 接口按 Windows SDK `wincodec.idl` 最小自写）、扩展白名单+魔数识别、PNG/JPG WIC 优先 Unity 回退、BMP WIC 优先纯 C# 回退、TGA 纯 C#；WIC-only 格式转存 PNG 资源；拖入任何文件后逐个校验并输出明确“未导入/不支持/解码失败”提示。
+
+### 0.2 自动化探针（V0130，20 项 PASS）
+
+| 检查 | 实测结果 |
+|---|---|
+| PNG 8-bit RGBA | 160×120；`(40,40)=40,160,230,255`、`(10,100)=210,90,55,255`、`(120,75)=80,210,90,180`（方向/alpha 正确） |
+| PNG 16-bit 灰度 | 64×48；30000/65535 → `117,117,117,255` |
+| PNG 调色板 | 160×120；蓝色区 `b>180`、alpha 255 |
+| WEBP 有损 / 无损 | 有损 `(40,40)=40,161,230,255`、`(120,75)=81,209,91,180`（±14）；无损 `40,160,230,255`（±2） |
+| TIFF raw / LZW / Deflate | 三种均 160×120，关键像素精确；alpha 180 保留 |
+| GIF / ICO | GIF 首帧 `40,160,230,255`；ICO 解码 64×48（WIC 选择首帧） |
+| 损坏 WEBP | 失败并返回 `WEBP 解码失败：系统缺少该格式的 WIC 解码器或文件损坏（HRESULT 0xC00D36BE）…` |
+| 未知 `.xyz` | `不支持的图片格式（.xyz）；支持 PNG / JPG / TGA / BMP / WEBP / TIFF / …` |
+| 白名单 | WEBP/PNG/TIF/TIFF/GIF/ICO/HEIC/AVIF/JXL 均 true |
+| 选中工程图后拖入 PNG | 层 1→2；顶层 `full_rgba` 160×120 像素正确；原层 `1_tuned_195219` 签名/像素哈希不变 |
+| 独立控制 | 隐藏顶层合成=拖入前逐字节一致；顶层 opacity=128 合成变化 |
+| 拖入 WEBP+PNG+TIFF | 层 2→5；每层命名/尺寸/像素正确；旧层 ID 全部在且签名不变 |
+| 资源转存 | `full_lossy.png`、`full_lzw.png`（PNG 魔数 `89-50-4E-47`）、`full_rgba.png` 均落盘 |
+| 拖入不支持 `.svg` | 层数不变；`未导入 1 个文件：unsupported.svg（.svg）；格式不支持。支持 …` |
+| 拖入损坏 `.webp` | 层数不变；`添加图片失败：bad.webp：WEBP 解码失败：…` |
+| 空工程拖入 | `ClearMask` 后层 0→1，`isBaseLayer=true`，160×120，像素正确（新工程原行为） |
+| 菜单 `ImportImageFromFile(..., forceNewLayer=false)` | 层数保持 1，像素变为导入图片（v0.12.1 合并语义回归） |
+| 多图层保存/读取 | 4 层：保存→新文档→读取，层数/逐层签名/导出合成逐字节一致 |
+
+### 0.3 真实界面与回归
+
+- **真实窗口实拍**：选中工程贴图 `1_tuned_195219`（`SetTargetTexture`，等效扫描列表点选）+ 依次拖入 `full_lossy.webp`、`full_lzw.tiff`、`full_rgba.png` → 图层面板 4 层（`full_rgba`、`full_lzw`、`full_lossy`、`1_tuned_195219`），顶层 160×120 居中显示，状态 `已放置图片图层：「full_rgba」→ 160×120（位置 944,964…）`；截图 `v0130_ui_layers.png`。
+- **回归**：生产自检 23+6 PASS（含混合、GPU/CPU、PSD 往返、选择/绘制/图层/撤销）；扫描选中贴图→默认底图层（`SetTargetTexture` 后 2048×2048 base 层）正常；菜单“添加图片…”合并语义保留；图层合成/隐藏/不透明度、工程保存读取均通过；调色器/保存面板/混合模式/撤销重做等未改。
+- **未自动化**：真实 Windows 资源管理器→Unity 窗口的 OS 级拖拽手势（走同一 `ProcessDroppedFiles` 入口 + UI 实拍 + 拖拽事件处理逻辑审查）；真实鼠标通过 `DragAndDrop` 的 `HandleFileDragAndDrop` 未注入合成事件（修改了接受/提示逻辑，直接验证松开后的 `ProcessDroppedFiles` 与反馈）。APNG/HEIC/AVIF/JXL 未提供实际样本（仅白名单/错误路径与 WIC 代码覆盖；本机 WIC WebP/TIFF/PNG/GIF/ICO 实测通过）。
+
+### 0.4 仍不支持 / 限制
+
+- 不支持：SVG、EXR/HDR、相机 RAW（除非系统 WIC RAW 解码器且扩展名列入）、非 Windows 平台 WIC-only 格式、色彩表 TGA；拖入给出明确提示。
+- GIF/APNG/TIFF 多帧取首帧；HEIC/AVIF/JXL/WEBP 依赖 Windows WIC 解码器（缺失时明确报错）；16-bit→8-bit；不自动应用 EXIF Orientation；大图 >160M 像素拒绝。
+- 拖入已有工程=新增顶层独立图层（默认自由变换）；菜单“添加图片…”仍为选中层底图；空工程拖入才是新工程。
+- WIC 仅 Windows 系统 API（ole32/shlwapi/系统编解码器）；未引入第三方代码/二进制；合规见 LICENSE_AUDIT §20。
+- 用户数据：`MaskPainterProjects` 6 文件恢复哈希一致；Images 仅保留用户 jpg；prefs 原 2 项；探针/打包脚本/测试资源已清；场景未保存；窗口关闭。
+
+---
+
+## 0A. v0.12.9 画布棋盘格 / 混合模式 / 撤销+重做验证（相对 v0.12.8）
 
 > 要求：① PS 风格白/浅灰棋盘格透明背景，拉低不透明度可见；仅观察、不影响导出/保存/选区；缩放平移不错位。② 图层混合模式下拉（至少正常/正片叠底/滤色/叠加/变暗/变亮），真实参与合成、CPU/GPU 一致、撤销/重做、工程保存读取、图层复制、旧工程默认正常；算法来源与合规。探针 `V0129`（13 项，已清理）；证据 `<internal-evidence>/v0129_*`。
 
@@ -51,7 +99,7 @@
 
 ---
 
-## 0A. v0.12.8 拾色器 / 图层滑块 / 按钮尺寸验证（相对 v0.12.7）
+## 0B. v0.12.8 拾色器 / 图层滑块 / 按钮尺寸验证（相对 v0.12.7）
 
 > 要求：① 拾色器参照图片一 PS 布局重做（色域、色相、HSL/RGB、色号、色板、添加色号）；② 图层“+ 分组/复制”等按钮尺寸协调不裁切，新增不透明度/填充滑块并接入实际属性、拖动即时反映画布；③ 保存面板“打开…/新建”不裁切。探针 `V0128`（11 项，已清理）；证据 `<internal-evidence>/v0128_*`（不随公开包分发）。
 
@@ -88,7 +136,7 @@
 
 ---
 
-## 0B. v0.12.7 界面优化与质量加固验证（相对 v0.12.6）
+## 0C. v0.12.7 界面优化与质量加固验证（相对 v0.12.6）
 
 > 要求：① 设置移到顶部工具栏（图片一箭头位置）；② 删除图层 `↑/↓`（拖动排序保留）；③ 前景/背景 PS 式调色器（点击打开；HSL/RGB 输入；添加色号；正确显示并用于绘制）；自动优化 + 基准回归。探针 `V0127ColorLayers`（16 项）与 `V0127Selection`（8 项）已清理；证据在 `<internal-evidence>/v0127_*`（不随公开包分发）。
 
@@ -145,7 +193,7 @@
 
 ---
 
-## 0C. v0.12.6 修复验证：UV 选区内部漏空 + 覆盖层旧线（相对 v0.12.5）
+## 0D. v0.12.6 修复验证：UV 选区内部漏空 + 覆盖层旧线（相对 v0.12.5）
 
 > 问题：① 调整/重算边缘拓补后旧选区线残留/重影；② 快速选择大 UV 岛（发撮）内部一小片漏空（含内圈蚂蚁线）。根因：大岛网格 UV 内部有 6 个封闭小空隙（5 个 4–6px + 1 个 103px；中心不在任何岛，离最近边 2.2px）；覆盖层原只在重算边时清空、蚂蚁线 tick 只重画旧边索引。修复：`FillEnclosedHoles` 填内部孔洞；`SelectUvIslandAt` 填实掩码 fallback；`RebuildSelectionOverlay` 每次清空 + 引用/尺寸变化强制重算边。探针 `V0126Probe`（已清理）；证据在 `<internal-evidence>/v0126_*`（**不随公开包分发**）。
 
@@ -183,7 +231,7 @@
 
 ---
 
-## 0D. v0.12.5 界面/快速选择优化验证（相对 v0.12.4）
+## 0E. v0.12.5 界面/快速选择优化验证（相对 v0.12.4）
 
 > 5 项要求：① UV 快速选择改靶标光标；② 图片/PSD 说明缩短；③ 移除“载入已有蒙版/图片”入口（保留拖入与底层 `LoadMaskCopy`）；④ 实时预览精简（选方案一：面板压缩，不迁设置窗）；⑤ 新增“边缘拓补”（外扩选区，默认 0，实时更新蚂蚁线/像素统计，填充/绘制/蒙版使用拓补后选区，可归零）。
 >
@@ -223,7 +271,7 @@
 
 ---
 
-## 0E. v0.12.4 UV 区域快速选择验证（相对 v0.12.3）
+## 0F. v0.12.4 UV 区域快速选择验证（相对 v0.12.3）
 
 > 用户需求：贴图带 UV 网格时，“快速选择”单击某一撮头发即按 UV 边缘选中该位置所在 UV 区域（发撮），直接生成可继续编辑的蒙版选区；要区分相邻发撮；现有绘制/图层/撤销正常。
 >
@@ -264,7 +312,7 @@
 
 ---
 
-## 0F. v0.12.3 默认底图层验证（相对 v0.12.2）
+## 0G. v0.12.3 默认底图层验证（相对 v0.12.2）
 
 > 用户需求：在“贴图”列表选择贴图编辑时，所选贴图应出现在“图层”面板（原“图层 3”位置）作为默认底图层。经用户确认采用方案：**直接把默认图层内容设为所选贴图**（图层面板缩略图=贴图、可直接画/擦/变换；不再有独立底图；黑白蒙版/仅黑白预览包含贴图内容）。
 >
@@ -305,7 +353,7 @@
 
 ---
 
-## 0G. v0.12.2 修复/优化验证（相对 v0.12.1）
+## 0H. v0.12.2 修复/优化验证（相对 v0.12.1）
 
 > 开发期探针 `V0122PerfProbe.cs` / `V0122VerifyProbe.cs` / `V0122Pen2Probe.cs` / `V0122BreakProbe.cs` / `V0122DiagProbe.cs` / `V0122Demo.cs`（已按交付流程清理）；原始证据在 `<internal-evidence>/v0122_*`（`final_perf.txt`、`baseline_perf.txt`、`final_verify.txt`、`final_pen_base.txt`、`final_selftest.txt` 与 7 张实拍，**不随公开包分发**）。实拍含用户工程贴图/窗口内容，仅内部证据；下文只引用数值与文件名。
 
@@ -367,7 +415,7 @@
 
 ---
 
-## 0H. v0.12.1 修复验证（相对 v0.12.0）
+## 0I. v0.12.1 修复验证（相对 v0.12.0）
 
 > 开发期探针 `Assets/Editor/MaskPainterDev/V0121Probe.cs`（已按交付流程清理）；原始证据与 3 张实拍在 `<internal-evidence>/v0121_*`。截图均为本项目自绘合成测试图案（无用户/第三方美术、无本机路径），仅作内部证据、**不随公开包分发**。
 
@@ -402,10 +450,11 @@
 
 ## 1. 自动化测试结果总览（最终代码状态）
 
-> 下表 v0.12.0~0.12.8 探针结果为当次交付记录；v0.12.9 回归新增 `V0129`（13 项，见 §0）与两套生产自检重跑 PASS；旧探针源码已清理，未重跑。
+> 下表 v0.12.0~0.12.9 探针结果为当次交付记录；v0.12.10 回归新增 `V0130`（20 项，见 §0）与两套生产自检重跑 PASS；旧探针源码已清理，未重跑。
 
 | 测试 | 结果 | 覆盖/备注 |
 |---|---|---|
+| `V0130`（v0.12.10 新增） | **PASS（20 项）** | 多格式解码（PNG 8/16bit/调色板、WEBP 有损/无损、TIFF raw/LZW/Deflate、GIF、ICO）、损坏/未知格式明确报错、选中图后拖入新增独立层（原层不变）、隐藏/不透明度独立控制、WEBP/PNG/TIFF 连续导入旧层不变、PNG 资源转存、SVG/坏 WEBP 提示、空工程原行为、菜单合并回归、多图层保存读取；见 §0 |
 | `V0129`（v0.12.9 新增） | **PASS（13 项）** | 棋盘格白/灰+仅显示（导出逐字节不变、预览/mode3 alpha）、26 模式菜单、必需 6 模式数值、全 26 模式 CPU/GPU 0 失配、UI helper 混合+撤销/重做、不透明度/填充撤销/重做、清重做、Ctrl+Shift+Z/Ctrl+Y、复制、工程保存+旧默认、拖动排序撤销/重做、像素撤销/重做、新文档清栈；见 §0 |
 | `V0128`（v0.12.8 新增） | **PASS（11 项）** | 不透明度/填充合成 alpha、结构撤销、工程保存读取、HSV 色域取色、HSL/RGB/Hex、色号添加/持久化/选择/移除、取消恢复、按钮宽度、取色画笔、图层拖动排序+撤销；见 §0 |
 | `V0127ColorLayers` + `V0127Selection`（v0.12.7 新增） | **PASS（16 + 8 项）** | HSL/RGB/Hex/色号/持久化/背景/取消/绘制/设置入口/设置窗/图层拖动/复制删除撤销/工程保存；UV 选区无孔/拓补/覆盖层/填充撤销/颜色回退；见 §0 |
@@ -466,6 +515,7 @@
 | 按钮尺寸（v0.12.8） | 实拍 + `CalcSize` | 图层 5 按钮、打开…/新建、调色器按钮均完整显示，无裁切；见 §0.1 |
 | 画布棋盘格（v0.12.9） | 实拍 + 缩放/平移/模式切换 | 白/浅灰棋盘格透过半透明红圆清晰可见；220% 缩放/平移裁剪正确；仅彩色图层模式同样显示；`v0129_checker*.png` |
 | 混合模式（v0.12.9） | 实拍 + 真实键盘撤销/重做 | 正片叠底实拍（橙底/深绿方块、下拉“正片叠底”）；`Alt+Z`→正常、`Ctrl+Shift+Z`→正片叠底、`Alt+Z`+`Ctrl+Y`→正片叠底；`v0129_blend_normal/multiply.png` |
+| 拖入独立图层 + 多格式（v0.12.10） | 探针（真实文件）+ 真实窗口实拍 | 选中 `1_tuned_195219` + 拖入 WEBP/TIFF/PNG → 4 层（`full_rgba`/`full_lzw`/`full_lossy`/`1_tuned_195219`）；解码/像素/资源/提示/保存读取见 §0；`v0130_ui_layers.png` |
 | 真实 `Alt+Z` 撤销 | 真实按键 | 状态 `已撤销：画笔`；`撤销 0/100`；笔触消失（截图 `v012_final_undo.png`）；`未保存更改` 保守保留 |
 | 真实 `Ctrl+Z` 说明 | 发送 Ctrl+Z 时测试脚本前置 Alt 解锁前台可能残留 Alt；插件撤销键为 **Alt+Z**，`Ctrl+Z` 归 Unity 场景撤销 | 文档/自检按 Alt+Z 说明；不宣称 Ctrl+Z 插件撤销 |
 | 真实鼠标点击 PSD 导图确认窗按钮 | `mouse_event` 对 Unity utility 窗口自动化 | **不稳定**（首次点击常只激活窗口；弹窗/按钮命中受前台/TOPMAX 影响）；改用窗口回调探针验证 `DoImport`/`Close`，截图确认布局；真实用户点击路径与 `OnGUI` Button 标准实现一致 |
@@ -552,12 +602,12 @@
 
 ## 6. 清理与交付检查
 
-- 已删除：`Assets/Editor/MaskPainterDev/`（全部探针/演示菜单，`DEBUG/V0129/*` 消失）、测试产生的 `Assets/MaskPainter/Masks` 空目录（保留用户 `Assets/MaskPainter/Images`）、测试产生的 `MaskPainterProjects/` 自动保存；以及临时打包脚本 `MaskPainterPackageTmp.cs`（含 `.meta`）。
+- 已删除：`Assets/Editor/MaskPainterDev/`（全部探针/演示菜单，`DEBUG/V0130/*` 消失）、测试产生的 `Assets/MaskPainter/Masks` 空目录、测试复制到 `Assets/MaskPainter/Images` 的 `full_*` 图片（测试后已还原用户原 Images：仅 `白纸上的彩绘猫耳少女 doodle 拷贝.jpg`）、测试产生的 `MaskPainterProjects/` 自动保存；以及临时打包脚本 `MaskPainterPackageTmp.cs`（含 `.meta`）。
 - **用户数据保护（v0.12.3）**：测试开始前整体备份用户原有 `MaskPainterProjects/`（含 `autosave_e1d63fe39731_1_tuned_195219.mpmask` 724,798 B：底图 `1_tuned_195219` + 空白 `图层 3`；`autosave_9079566dd8f2_1.mpmask` 828,101 B；`autosave_b1faca977c20_1_tuned_195219.mpmask` 724,798 B）与 `Assets/MaskPainter/`（用户图片 `白纸上的彩绘猫耳少女 doodle 拷贝.jpg`）；交付前已整体恢复并校验哈希；未修改用户贴图/材质/PSD/场景。测试期间曾因自动保存 tick 覆盖 `autosave_e1d63`，已还原；后续探针关闭自动保存（`AutoSaveMinutes=0`，结束恢复原值）。
 - 已清理 `MaskPainter.v012.*` EditorPrefs（测试目录/设置残留与探针临时 `AutoSaveMinutes`）；旧 `MaskPainter.*` 未动；窗口位置偏好保留（不影响功能）。
 - 清理后重新编译/刷新 0 error；旧自检 23 项 PASS、新自检 6 项 PASS；v0.12.3 探针与真实鼠标/界面验证在清理前完成；`v012_final_open.png`/`v012_final_paint.png`/`v012_final_undo.png`（v0.12.0）、`v0121_final_*.png`（v0.12.1）、`v0122_*.png`（v0.12.2）与 `v0123_ui_*.png`（v0.12.3）为实拍（内部证据，不随公开包分发）。
 - 未保存场景：验证期间未执行 Unity 场景保存（`sceneDirty` 保持 True）；未改动 `用户已打开文档`（PS 验证只打开/关闭我们导出的文件；子代理证据称结束后仅原文档打开且未被改动）；未改用户贴图/材质/原始 PSD（PSD/图片导入均复制副本并哈希去重）。
-- 打包：`Editor/` 源码与工程一致（42 个 `.cs` + shader + asmdef + `LICENSE.md` + `THIRD_PARTY_NOTICES.md` 打进 v0.12.9 unitypackage，共 46 文件 + `.meta`，49 pathname 条目）；公开 dist/zip 仅含源码、公开文档、许可声明与 unitypackage（**不含**截图、内部归档、内部证据清单、真实样例/参考源码）；zip 59 条目；SHA-256 清单见 dist `SHA256SUMS.txt`。
+- 打包：`Editor/` 源码与工程一致（42 个 `.cs` + shader + asmdef + `LICENSE.md` + `THIRD_PARTY_NOTICES.md` 打进 v0.12.10 unitypackage，共 46 文件 + `.meta`，49 pathname 条目）；公开 dist/zip 仅含源码、公开文档、许可声明与 unitypackage（**不含**截图、内部归档、内部证据清单、真实样例/参考源码）；zip 59 条目；SHA-256 清单见 dist `SHA256SUMS.txt`。
 - 开源合规审核：详见 [LICENSE_AUDIT.md](LICENSE_AUDIT.md)（发现并整改：公开包移除含第三方/用户素材的截图、重写并补齐第三方声明与完整许可文本、unitypackage 内置许可、文档脱敏、内部证据/归档移出、发布清单与 `.gitignore`）。
 
 ---
@@ -586,12 +636,16 @@
 20. **v0.12.7 新增限制**：调色器整数 HSL/RGB（#RGB/#RRGGBB，不透明）；“我的色号”保存在 `EditorPrefs`（不随工程/贴图迁移，最多 60）；打开调色器延迟 `delayCall`；调色器不改撤销栈，取消恢复原色；`前景`/`背景` 按钮只切换目标（点色块/顶部 hex 开调色器）；真实 OS 拖拽图层排序与真实键盘输入、真实点击“添加色号”未能在远程会话稳定自动化（分别用同一 `HandleLayerListMouse`/调色器应用方法验证；UI 实拍见 `v0127_ui_picker.png`）；`_loadMaskSource`/`MoveSelected`/底部设置按钮已移除；`.mpmask`/PSD 格式未变，版本 `0.12.7`，新增 `MaskPainter.v012.ColorSwatches`。
 21. **v0.12.8 新增限制**：滑块仅单选像素图层（分组/多选禁用；分组不透明度不参与合成）；`填充`/`不透明度` 均按 alpha 比例（相乘；无图层样式时视觉等价）；PSD 无独立 fill（导出折算进不透明度，重导入 fill=255）；`.mpmask` 写入 `fill` 与 `layerFillVersion=1`（旧工程按 255）；调色器固定 780×630 逻辑像素、色域内部 HSV（HSL/RGB 数值精确显示/输入）、色域标记为方形十字；真实键盘逐字输入/真实点击确定取消未自动化（同一输入方法/色域/色块/添加色号/滑块为真实鼠标）；真实 OS 拖拽图层排序仍以同一 `HandleLayerListMouse` 合成事件验证；`.mpmask`/PSD 兼容旧文件；版本 `0.12.8`。
 22. **v0.12.9 新增限制**：棋盘格仅文档范围、屏幕固定 8px 格（pasteboard 暗色；不随缩放放大）；mode3 由棋盘格承担透明显示；混合模式仅单选像素层（分组/多选禁用、分组混合不参与合成）；GPU 直接支持 20 分离模式，6 非分离回退 CPU；重做对像素/分块捕获整层快照（占内存，受预算淘汰）；选区改选仍未纳入撤销栈；新可撤销操作清空重做栈，新建/加载/清空文档清空两栈；真实鼠标点选 `EditorGUI.Popup` 混合菜单项未自动化（同一 `SetLayerBlendModeFromMenu` 由探针验证；真实键盘撤销/重做成功）；棋盘格缩放/平移以 `_zoom/_pan` 状态实拍；算法仅用公开标准公式自行实现（W3C/Adobe PDF），无新增依赖/代码复制（LICENSE_AUDIT §19）；版本 `0.12.9`。
+23. **v0.12.10 新增限制**：拖入已有工程=新增顶层独立图层（默认自由变换；Enter 确认 / Esc 取消）；菜单“添加图片…”仍为选中层底图合并；空工程拖入=新工程。格式支持 PNG/APNG、JPG/JPEG/JPE/JFIF、TGA/TARGA、BMP、GIF、WEBP、TIFF、ICO、HEIC/HEIF、AVIF、JXL（Windows WIC；WEBP/HEIC/AVIF/JXL 依赖系统 WIC 解码器/图像扩展；GIF/APNG/TIFF 多帧取首帧；16-bit→8-bit；不自动应用 EXIF Orientation；色彩表 TGA/非 Windows WIC-only 明确报错）。仍不支持 SVG、EXR/HDR、相机 RAW（除非系统 WIC RAW 解码器且扩展名列入）、非 Windows WIC-only 格式、色彩表 TGA；拖入给出明确 `未导入/格式不支持` 或 `添加图片失败：…解码失败…`。OS 级资源管理器拖拽手势未自动化（同一 `ProcessDroppedFiles` 入口 + UI 实拍）；APNG/HEIC/AVIF/JXL 无实际样本；WIC 仅调用 Windows 系统 API（LICENSE_AUDIT §20）；版本 `0.12.10`。
 
 ---
 
 ## 8. 结论
 
-v0.12.0 的核心规格均已实现并通过自动化/真实输入/真实样例/PS 打开验证；v0.12.1 完成四项交互/渲染修复；v0.12.2 完成画笔卡顿/间断优化、钢笔拖拽调曲线、选贴图底图修复；v0.12.3 完成“所选贴图=默认底图层”；v0.12.4 完成“快速选择按 UV 区域选发撮”；v0.12.5 完成界面/快速选择 5 项优化；v0.12.6 修复 UV 选区内部漏空与旧选区线残留；v0.12.7 完成界面优化与质量加固；v0.12.8 完成拾色器 PS 化重做/图层滑块/按钮尺寸；v0.12.9 完成画布棋盘格/混合模式/撤销+重做并通过回归：
+v0.12.0 的核心规格均已实现并通过自动化/真实输入/真实样例/PS 打开验证；v0.12.1 完成四项交互/渲染修复；v0.12.2 完成画笔卡顿/间断优化、钢笔拖拽调曲线、选贴图底图修复；v0.12.3 完成“所选贴图=默认底图层”；v0.12.4 完成“快速选择按 UV 区域选发撮”；v0.12.5 完成界面/快速选择 5 项优化；v0.12.6 修复 UV 选区内部漏空与旧选区线残留；v0.12.7 完成界面优化与质量加固；v0.12.8 完成拾色器 PS 化重做/图层滑块/按钮尺寸；v0.12.9 完成画布棋盘格/混合模式/撤销+重做；v0.12.10 修复拖拽导入并扩展多格式：
+- v0.12.10：
+- 拖入=已有工程新增顶层独立图层（原层签名/像素不变、隐藏顶层=原合成逐字节一致、独立不透明度生效）；空工程拖入=新工程；菜单“添加图片…”合并行为保留；多图层保存/读取一致；
+- WEBP（有损/无损）、PNG（8-bit/16-bit/调色板）、TIFF（raw/LZW/Deflate）、GIF、ICO 真实解码 + 拖入；连续拖入 WEBP/PNG/TIFF 层数 2→5 且旧层不变；转存 PNG 资源；SVG/坏 WEBP 明确报错；`V0130` 20 项 + UI 4 层实拍；自检 23+6 PASS；
 - v0.12.9：
 - 画布白/浅灰棋盘格（仅 OnGUI 观察；导出逐字节不变、预览/mode3 alpha 保留；实拍含缩放/平移）；图层混合模式下拉 26 项（必需 6 模式数值=CPU 参考；全 26 模式 CPU/GPU 0 失配；复制/工程保存/旧默认正常）；撤销/重做（真实 Alt+Z/Ctrl+Shift+Z/Ctrl+Y；拖动排序/像素/不透明度/填充/混合撤销重做；新操作清重做、新文档清两栈）；`V0129` 13 项 + 自检 23+6 PASS；
 - v0.12.8：

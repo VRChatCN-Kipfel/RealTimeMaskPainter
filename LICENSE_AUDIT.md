@@ -1,9 +1,9 @@
-# 开源许可证审核报告 — RealTimeMaskPainter v0.12.9
+# 开源许可证审核报告 — RealTimeMaskPainter v0.12.10
 
-- 审核日期：2026-12-19 ~ 2026-12-21（v0.12.0 交付前/后复核；v0.12.1 增量复核见 §10；v0.12.2 增量复核见 §11；v0.12.3 增量复核见 §13；v0.12.4 增量复核见 §14；v0.12.5 增量复核见 §15；v0.12.6 增量复核见 §16；v0.12.7 增量复核见 §17；v0.12.8 增量复核见 §18；v0.12.9 增量复核见 §19）
-- 审核对象：`<plugin-repo>`（源码+文档）、`<delivery-package>/`、`RealTimeMaskPainter_v0.12.9.unitypackage`、`RealTimeMaskPainter_v0.12.9.zip`、开发期参考素材/工作区（`<internal-workspace>/`，不随包分发）
+- 审核日期：2026-12-19 ~ 2026-12-21（v0.12.0 交付前/后复核；v0.12.1 增量复核见 §10；v0.12.2 增量复核见 §11；v0.12.3 增量复核见 §13；v0.12.4 增量复核见 §14；v0.12.5 增量复核见 §15；v0.12.6 增量复核见 §16；v0.12.7 增量复核见 §17；v0.12.8 增量复核见 §18；v0.12.9 增量复核见 §19；v0.12.10 增量复核见 §20）
+- 审核对象：`<plugin-repo>`（源码+文档）、`<delivery-package>/`、`RealTimeMaskPainter_v0.12.10.unitypackage`、`RealTimeMaskPainter_v0.12.10.zip`、开发期参考素材/工作区（`<internal-workspace>/`，不随包分发）
 - 审核范围：第三方代码/算法/文档参考的许可证与归属；交付包中第三方代码/素材/二进制；GPL/AGPL 等 copyleft 风险；文档/截图/测试样例的版权与隐私；MIT/BSD/Apache 义务履行（版权声明、许可文本随附、NOTICE、商标）。
-- 结论：**可开源发布（低残余风险）**。未发现 GPL/AGPL 或未声明第三方代码；审核发现并已整改：交付包截图含第三方/用户美术、许可声明不完整/个别版权信息不准确、文档含本机绝对路径与内部证据、unitypackage 未随附 MIT 许可文本。整改后公开包仅含原创代码 + 文档 + 许可声明（无样例/截图/参考源码）。**v0.12.1 增量复核（§10）、v0.12.2 增量复核（§11）、v0.12.3 增量复核（§13）、v0.12.4 增量复核（§14）、v0.12.5 增量复核（§15）、v0.12.6 增量复核（§16）、v0.12.7 增量复核（§17）、v0.12.8 增量复核（§18）与 v0.12.9 增量复核（§19）：仅修改本项目原创代码与文档，未新增第三方代码/素材/依赖；PSD codec 11 文件与许可文件未改；验证截图不随公开包分发（v0.12.1 为自绘图案，v0.12.2~v0.12.9 为真实窗口实拍，仅内部证据）；结论维持“可开源发布（低残余风险）”。** 本报告为工程合规审核，不构成法律意见；商业/高风险发布建议由律师复核。
+- 结论：**可开源发布（低残余风险）**。未发现 GPL/AGPL 或未声明第三方代码；审核发现并已整改：交付包截图含第三方/用户美术、许可声明不完整/个别版权信息不准确、文档含本机绝对路径与内部证据、unitypackage 未随附 MIT 许可文本。整改后公开包仅含原创代码 + 文档 + 许可声明（无样例/截图/参考源码）。**v0.12.1 增量复核（§10）、v0.12.2 增量复核（§11）、v0.12.3 增量复核（§13）、v0.12.4 增量复核（§14）、v0.12.5 增量复核（§15）、v0.12.6 增量复核（§16）、v0.12.7 增量复核（§17）、v0.12.8 增量复核（§18）、v0.12.9 增量复核（§19）与 v0.12.10 增量复核（§20）：仅修改本项目原创代码与文档，未新增第三方代码/素材/依赖；PSD codec 11 文件与许可文件未改；验证截图不随公开包分发（v0.12.1 为自绘图案，v0.12.2~v0.12.10 为真实窗口实拍，仅内部证据）；结论维持“可开源发布（低残余风险）”。** 本报告为工程合规审核，不构成法律意见；商业/高风险发布建议由律师复核。
 
 ---
 
@@ -333,3 +333,28 @@
 - **公开 zip**：`RealTimeMaskPainter_v0.12.9.zip` — **59 条目**（`Editor/` 46 文件无 `.meta` + 公开文档 11 个 + `.gitignore` + `RealTimeMaskPainter_v0.12.9.unitypackage`）；不含截图/内部证据/样例/参考源码/SHA256SUMS/`.meta`；大小与 SHA-256 记录在 `SHA256SUMS.txt`。
 - **清理与用户数据**：`Assets/Editor/MaskPainterDev/`（`DEBUG/V0129/*`）、`Assets/MaskPainter/Masks`、测试 autosave、`MaskPainterPackageTmp.cs`、探针临时 EditorPrefs 已清理；用户 `MaskPainterProjects/` 6 文件恢复且哈希一致；`Assets/MaskPainter/Images/白纸上的彩绘猫耳少女 doodle 拷贝.jpg` 未动；编译/刷新/自检 0 error；场景未保存（标题无 `*`）；窗口关闭；`Editor/Psd` 11 文件冻结哈希一致；按用户要求未创建 tag/Release。
 - **如实声明**：真实鼠标点选 `EditorGUI.Popup` 混合菜单项未自动化（同一 `SetLayerBlendModeFromMenu` 由探针验证；真实键盘 Alt+Z/Ctrl+Shift+Z/Ctrl+Y 验证）；棋盘格缩放/平移以 `_zoom/_pan` 状态实拍；v0.12.8 的调色器/保存栏/滑块真实交互证据仍有效（未改）。
+
+---
+
+## 20. v0.12.10 增量复核（拖入独立图层 / WIC 多格式）与 WIC 合规（2026-12-21）
+
+### 20.1 变更范围
+
+- **改动文件（4 个代码文件，均本项目原创）**：`MaskImageIo.cs`（扩展名白名单/魔数识别、`TryDecode` 路由、`IsSupportedImageFile`/`IsDirectCopyImageExtension`/`HasSupportedImageSignature`、Windows WIC COM 解码 `TryDecodeWithWic` 与最小 COM 接口定义）、`RealTimeMaskPainterWindow.ImageImport.cs`（`forceNewLayer`/拖入顶层独立图层、`rootTop`、`CopyDecodedImageAsPng`/`CopyProjectAssetBytes`、拖入接受与明确提示、对话框过滤/覆盖层文案）、`RealTimeMaskPainterWindow.ProjectIO.cs`（版本 0.12.10）、`RealTimeMaskPainterWindow.cs`（类注释/版本）；另同步文档与重打包。
+- **未改动**：`Editor/Psd/*.cs` 11 文件（冻结哈希）、`Shaders/MaskPainterCompose.shader`、`LICENSE.md`、根 `LICENSE`/`NOTICE`、`MaskBlend.cs`、`MaskPainterColorPickerWindow.cs`、撤销/混合/棋盘格实现、两套 `*SelfTest.cs`、`MaskSelection.cs`、`MaskPainterSettings.cs`。
+- **未新增文件/第三方依赖**：仍为 42 个 `.cs` + shader + asmdef + `LICENSE.md` + `THIRD_PARTY_NOTICES.md`（46 文件；49 pathname；zip 59 条目）。
+
+### 20.2 Windows WIC 的来源、许可与合规结论
+
+- **WIC 是 Windows 操作系统组件**：`MaskImageIo.TryDecodeWithWic` 通过 `ole32.dll`（`CoCreateInstance`/`CoInitializeEx`/`CoUninitialize`）、`shlwapi.dll`（`SHCreateMemStream`）调用系统 `CLSID_WICImagingFactory`，再由系统 WIC 编解码器（WebP/TIFF/PNG/GIF/ICO/HEIF/AVIF/JXL 等，取决于 Windows 版本与已安装“图像扩展”）解码；**不随包分发任何 WIC DLL、第三方二进制、源码或字体/图片**，运行时仅动态链接操作系统 API。WIC 的使用受 Windows 许可约束（随系统），不产生开源署名/源码披露义务。
+- **接口定义来源**：WIC 的 IID/CLSID/方法顺序/像素格式 GUID 依据 Microsoft 公开文档与 Windows SDK `wincodec.idl`（例如 IWICImagingFactory `ec5ec8a9-c395-4314-9c77-54d7a935ff70`、CLSID_WICImagingFactory `cacaf262-9370-4615-a13b-9f5539da4c0a`、IWICBitmapDecoder `9edde9e7-8dee-47ea-99df-e6faf2ed44bf`、IWICBitmapSource `00000120-a8f2-4877-ba0a-fd2b6645fb94`、IWICFormatConverter `00000301-a8f2-4877-ba0a-fd2b6645fb94`、GUID_WICPixelFormat32bppBGRA `6fddc324-4e03-4bfe-b185-3d77768dc90f`）。仅使用接口标识/调用约定等互操作必需事实，**未复制** Windows SDK 代码或任何 GitHub/博客实现的源码；`TryDecodeWithWic`、行序翻转、格式路由/回退/错误提示、PNG 转存等均为本项目自行编写。参考：Microsoft Learn Windows Imaging Component（https://learn.microsoft.com/windows/win32/wic/-wic-about-windows-imaging-codec ）与 Windows SDK `wincodec.idl`。
+- **格式解码**：PNG/JPG/TGA/BMP 仍保留既有解码（PNG/JPG/BMP 回退；TGA 纯 C#），WIC 仅作为优先/扩展路径；无第三方库（如 libwebp/stb_image）被引入或链接。
+- **GitHub 许可证风险**：未从 GitHub 复制代码/素材，未新增依赖；本项目 MIT 许可与 `LICENSE`/`NOTICE`/`THIRD_PARTY_NOTICES.md` 主体不变；**风险低 / 无新增义务**。
+- **兼容性风险**：WIC 仅 Windows 编辑器（`#if UNITY_EDITOR_WIN`）；WEBP/HEIC/AVIF/JXL 依赖系统对应 WIC 解码器（缺失时返回明确错误）；非 Windows 平台 WIC-only 格式明确报错；已在文档/验证报告如实说明。
+
+### 20.3 交付校验
+
+- **unitypackage**：`RealTimeMaskPainter_v0.12.10.unitypackage` — **323,101 bytes**；SHA-256 `035DF3A1DF046CEDD317C024CBC3D899E5F72E3602DCDD2F3ED5C508087976E8`；解包 **49 pathname = 46 文件 + 3 目录**；46 asset 与 dist `Editor/` 逐一致（0 mismatch）；无测试图片/样例/二进制。
+- **公开 zip**：`RealTimeMaskPainter_v0.12.10.zip` — **59 条目**（Editor 46 文件 + 11 文档 + `.gitignore` + unitypackage）；不含截图/内部证据/测试文件/`.meta`/SHA256SUMS；大小与 SHA-256 记于 `SHA256SUMS.txt`。
+- **清理与用户数据**：`Assets/Editor/MaskPainterDev/`（`DEBUG/V0130/*`）、测试复制的 `full_*` 图片、`Assets/MaskPainter/Masks`、测试 autosave、`MaskPainterPackageTmp.cs`、探针临时 EditorPrefs 已清；用户 `MaskPainterProjects/` 6 文件哈希一致；`Assets/MaskPainter/Images/` 仅余用户 jpg（819,488 B）；编译/自检 0 error；场景未保存（标题无 `*`）；窗口关闭；`Editor/Psd` 冻结哈希不变；未创建 tag/Release。
+- **如实声明**：OS 级资源管理器拖拽手势未自动化（走同一 `ProcessDroppedFiles` 入口与 UI 实拍）；APNG/HEIC/AVIF/JXL 无实际样本；PNG 8/16-bit/调色板、WEBP 有损/无损、TIFF raw/LZW/Deflate、GIF、ICO 已用真实文件验证；`V0130` 20 项 PASS；菜单“添加图片…”保留原合并语义（拖入改为新独立图层）。

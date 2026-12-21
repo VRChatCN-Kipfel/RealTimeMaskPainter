@@ -1,8 +1,20 @@
-# 优化与迭代记录 — v0.12.9
+# 优化与迭代记录 — v0.12.10
 
-> v0.12.8 / v0.12.7 / v0.12.6 / v0.12.5 / v0.12.4 / v0.12.3 / v0.12.2 / v0.12.1 / v0.12.0 的完整实施轮次见下方保留章节；v0.11.2 及更早的轮次记录见内部归档 `archive/OPTIMIZATION_ROUNDS_v0.11.2.md`（不随公开包分发）。本文件顶部新增 v0.12.9 轮次，下方保留 v0.12.8 / v0.12.7 / v0.12.6 / v0.12.5 / v0.12.4 / v0.12.3 / v0.12.2 / v0.12.1 / v0.12.0 记录。
+> v0.12.9 / v0.12.8 / v0.12.7 / v0.12.6 / v0.12.5 / v0.12.4 / v0.12.3 / v0.12.2 / v0.12.1 / v0.12.0 的完整实施轮次见下方保留章节；v0.11.2 及更早的轮次记录见内部归档 `archive/OPTIMIZATION_ROUNDS_v0.11.2.md`（不随公开包分发）。本文件顶部新增 v0.12.10 轮次，下方保留 v0.12.9 / v0.12.8 / v0.12.7 / v0.12.6 / v0.12.5 / v0.12.4 / v0.12.3 / v0.12.2 / v0.12.1 / v0.12.0 记录。
 >
 > 公开版说明：`archive/` 与含用户/第三方素材的截图、真实样例、PS 夹具仅保留在作者内部工作区，不随公开包分发；文中真实样例名仅用于说明验证覆盖（版权归原作者）。开源合规审核见 [LICENSE_AUDIT.md](LICENSE_AUDIT.md)。
+
+## v0.12.10 轮次（拖入独立图层 / WIC 多格式）
+
+### A. 实施
+- **拖入独立层**：`ImportImageFromFile`/`ImportDecodedImage` 增 `forceNewLayer`；`ProcessDroppedFiles` 传 true → 已有工程 `AddImageLayer(..., rootTop:true)` 顶层独立图层（跳过 `BeginTransformImportIntoLayer`）；空工程仍 `CreateDocumentFromImageBase`；菜单 `AddImageDialog` 保持 `forceNewLayer=false`（v0.12.1 合并语义）；`AddImageLayer` 增 `rootTop` 参数。
+- **多格式**：`MaskImageIo` 扩展 `IsSupportedImageExtension`（PNG/APNG/JPG/JPEG/JPE/JFIF/TGA/TARGA/BMP/GIF/WEBP/TIF/TIFF/ICO/HEIC/HEIF/AVIF/JXL）、`IsSupportedImageFile`（扩展名或文件头魔数）、`IsDirectCopyImageExtension`、`HasSupportedImageSignature`；`TryDecode` WIC 优先（PNG/JPG/BMP 回退 Unity/纯 C#；TGA 纯 C#）；新增 `TryDecodeWithWic`（ole32 `CoCreateInstance`/`SHCreateMemStream` + WIC COM：`CreateDecoderFromStream`/`GetFrame`/`IWICFormatConverter`→BGRA32/CopyPixels，行序翻转；`#if UNITY_EDITOR_WIN`；失败消息含格式/HRESULT/系统解码器提示）；`WicFormatLabel`。
+- **资源/提示**：`CopyImportedFile` 拆 `CopyProjectAssetBytes`（按 ext 去重、`.jpe→.jpg`、`.targa→.tga`）；`CopyDecodedImageAsPng`（`Texture2D.EncodeToPNG`，PNG 去重）；WIC-only 格式转存 PNG；`CopyImportedFile` 拒绝非原生字节直写；`DropHasSupportedFiles`→`DropHasAnyImportCandidate`（接受任何候选，松开后校验）；`ProcessDroppedFiles` 逐文件校验，输出 `未导入 N 个文件…格式不支持…`/解码错误并 `Debug.LogWarning`；空候选也提示；对话框过滤/拖拽提示/覆盖层更新；版本 0.12.10。
+
+### B. 验证
+- `V0130` 20 项 PASS：PNG 8-bit/16-bit/调色板；WEBP 有损/无损；TIFF raw/LZW/Deflate；GIF；ICO；坏 WEBP/未知格式明确报错；选中 `1_tuned_195219` 后拖入 PNG→层 1→2、原层签名/像素不变；隐藏顶层=原合成、改不透明度生效；连续拖入 WEBP/PNG/TIFF→层 2→5、旧层不变；PNG 转存资源；SVG/坏 WEBP 提示且层数不变；空工程拖入→新工程；菜单合并回归；4 层保存/读取签名与导出合成逐字节一致。
+- UI 实拍 `v0130_ui_layers.png`（4 层：`full_rgba`/`full_lzw`/`full_lossy`/`1_tuned_195219`）；自检 23+6 PASS；编译/控制台 0 error。
+- 合规：WIC 为 Windows 系统 API；COM 接口/GUID/方法顺序按 Microsoft Windows SDK `wincodec.idl` 公开定义最小自写，无第三方源码/二进制；LICENSE_AUDIT §20。
 
 ## v0.12.9 轮次（棋盘格 / 混合模式 / 撤销+重做）
 

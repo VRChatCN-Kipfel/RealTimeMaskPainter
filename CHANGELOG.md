@@ -1,5 +1,30 @@
 # 更新日志（CHANGELOG）
 
+## v0.12.10 — 拖入图片新增独立图层 / WEBP·PNG·TIFF 等多格式导入（2026-12-21）
+
+> 修复两个拖拽导入问题：① 已选中工程图片时拖入外部图片被合并进当前图层；② WEBP/TIFF 等被扩展名白名单拒绝且静默失败（PNG 16-bit/调色板等变体亦可能失败）。`V0130` **20 项 PASS**；真实窗口 4 图层实拍；自检 23+6 PASS；未创建 tag/Release。
+
+### 1. 问题一：拖入图片与选中图层合并（根因与修复）
+- **根因**：`ImportDecodedImage` 在已有文档且存在选中像素层时走 `BeginTransformImportIntoLayer(targetLayer,…)`（v0.12.1“图片作为选中层底图”）；`ProcessDroppedFiles` 复用同一路径，导致拖入也合并/覆盖当前层。v0.12.1 原设计仅针对菜单“添加图片…”，拖入被一并影响。
+- **修复**：`ImportImageFromFile`/`ImportDecodedImage` 新增 `forceNewLayer`；拖入路径 `ProcessDroppedFiles` 传 `true` → 已有工程/已选图片时 `AddImageLayer(..., rootTop:true)` 在**根列表顶部新增独立图层**（跳过合并分支，不进入 `BeginTransformImportIntoLayer`），默认自由变换（Enter 确认 / Esc 取消）；空工程/无有效文档仍走 `CreateDocumentFromImageBase`（原行为）；菜单“添加图片…”/“设为底图…”/PSD 保持既有语义。
+- 新层可独立显隐/不透明度/填充/混合/排序/删除/撤销；原层像素、位置、属性、名称完全不变；拖拽提示/覆盖层/状态文案更新。
+
+### 2. 问题二：多格式导入（WIC + 明确提示 + 资源转存）
+- **根因**：`MaskImageIo.IsSupportedImageExtension`/`TryDecode` 仅 PNG/JPG/TGA/BMP；WEBP/TIFF/GIF 被拖拽白名单/导入器拒绝，`ProcessDroppedFiles` 对不支持项静默跳过（混合拖入无提示）；PNG/JPG 只靠 Unity `LoadImage`（16-bit/调色板等变体失败）；无 TIFF/WebP 解码；`CopyImportedFile` 对白名单外原字节改 `.png` 会产坏文件。
+- **修复**：
+  * `MaskImageIo` 新增 Windows WIC 解码（`TryDecodeWithWic`，`#if UNITY_EDITOR_WIN`）：`CoCreateInstance(CLSID_WICImagingFactory)` + `SHCreateMemStream` 内存流 + `CreateDecoderFromStream` + `GetFrame(0)` + `IWICFormatConverter`→`32bppBGRA` + `CopyPixels`（行序翻转）；COM 接口/GUID 按 Windows SDK `wincodec.idl` 公开定义自行编写最小互操作，不复制第三方源码、不随包二进制。
+  * 扩展名白名单扩展：`PNG/APNG、JPG/JPEG/JPE/JFIF、TGA/TARGA、BMP、GIF（首帧）、WEBP（有损/无损）、TIFF、ICO、HEIC/HEIF、AVIF、JXL`；魔数识别（改名/无扩展名文件）；PNG/JPG 优先 WIC 再 Unity 回退；BMP 优先 WIC 再纯 C#；TGA 仍纯 C#；PSD/PSB 分层导入不变。
+  * `MaskImageIo.IsSupportedImageFile`（扩展名或文件头魔数）、`IsDirectCopyImageExtension`（原生复制 PNG/JPG/TGA/BMP；`.jpe/.jfif→.jpg`、`.targa→.tga` 规范化）。
+  * `CopyDecodedImageAsPng`：WIC-only 格式解码后经 `Texture2D.EncodeToPNG` 转存 PNG 至 `Assets/MaskPainter/Images`（按 PNG 字节去重），修复错误扩展名/坏文件；`CopyProjectAssetBytes` 共享去重/Importer 配置；PSD 走 `.psd` 原字节。
+  * 拖拽：`DropHasSupportedFiles`→`DropHasAnyImportCandidate`（任何文件/资产拖入都接受，松开后逐个校验）；`HandleFileDragAndDrop` 取消静默拒绝；`ProcessDroppedFiles` 对不支持文件输出 `未导入 N 个文件：…；格式不支持。支持 …`（日志+反馈）、空/无候选也有提示；损坏/缺解码器由 `ImportImageFromFile` 输出 `添加图片失败：文件名：WEBP 解码失败：…HRESULT 0x…` 等明确原因。
+  * 对话框过滤/拖拽覆盖层/提示同步；`AddImageDialog` 仍保留原合并语义（`forceNewLayer=false`）。
+- **验证（V0130 20 项 PASS）**：PNG 8-bit/16-bit/调色板、WEBP 有损/无损、TIFF raw/LZW/Deflate、GIF、ICO 解码（含方向/alpha/像素值）；损坏 WEBP、未知扩展名明确报错；选中 `1_tuned_195219` 后拖入 PNG：1→2 层、顶层 `full_rgba` 像素正确、原层签名/像素不变、隐藏顶层=原合成逐字节一致、改不透明度生效；依次拖入 WEBP/PNG/TIFF：2→5 层且旧层全部不变；`full_lossy.png`/`full_lzw.png`（PNG 魔数）/`full_rgba.png` 落盘；拖入 SVG/坏 WEBP 提示且层数不变；空工程拖入→新工程（1 个 base 层）；菜单导入仍合并（1 层）；4 层保存/读取签名与导出合成逐字节一致；真实窗口 4 层实拍。
+
+### 3. 仍不支持 / 限制
+- 仍不支持：SVG、EXR/HDR、相机 RAW（除非系统 WIC RAW 解码器且扩展名列入）、非 Windows 平台 WIC-only 格式、色彩表 TGA；拖入会明确提示。
+- GIF/APNG/TIFF 多帧取首帧；HEIC/AVIF/JXL/WEBP 依赖 Windows 对应 WIC 解码器（缺则明确报错）；16-bit→8-bit；不自动应用 EXIF Orientation；>160M 像素拒绝。
+- OS 级外部拖拽手势未自动化（走同一 `ProcessDroppedFiles` 入口 + UI 实拍）；管理员权限不一致时 UIPI 阻止外部拖放（旧限制）。
+
 ## v0.12.9 — 画布棋盘格背景 / 图层混合模式 / 撤销+重做（2026-12-21）
 
 > 两项指定改动：① 画布白/浅灰透明棋盘格（仅观察；不参与合成/蒙版/选区/导出/保存）；② 图层混合模式下拉（26 种，至少含正常/正片叠底/滤色/叠加/变暗/变亮；真实参与 CPU/GPU 合成、撤销/重做、工程保存、复制；旧工程默认正常）。自动补齐通用“重做”。`V0129` **13 项 PASS**；真实按键撤销/重做实测；自检 23+6 PASS；未创建 tag/Release。
