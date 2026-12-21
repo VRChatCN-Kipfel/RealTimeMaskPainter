@@ -457,5 +457,145 @@ namespace Yuwanovo.MaskPainter
             }
             GUILayout.EndArea();
         }
+
+        // ------------------------------------------------------------
+        // v0.12.9：撤销 / 重做（统一的逆状态捕获）
+        // ------------------------------------------------------------
+
+        /// <summary>清空撤销与重做历史（切换/新建/加载文档等）。</summary>
+        private void ClearUndoRedoHistory()
+        {
+            _undoStack.Clear();
+            _undoMemoryBytes = 0;
+            ClearRedoHistory();
+        }
+
+        private void ClearRedoHistory()
+        {
+            _redoStack.Clear();
+            _redoMemoryBytes = 0;
+        }
+
+        private void PushRedoState(UndoState state)
+        {
+            if (state == null) return;
+            state.estimatedBytes = EstimateUndoBytes(state);
+            _redoStack.Add(state);
+            _redoMemoryBytes += state.estimatedBytes;
+            int maxSteps = UndoMaxSteps;
+            long budget = UndoBudgetBytes;
+            while (_redoStack.Count > maxSteps || (_redoStack.Count > 1 && _redoMemoryBytes > budget))
+            {
+                UndoState old = _redoStack[0];
+                _redoStack.RemoveAt(0);
+                _redoMemoryBytes = Math.Max(0L, _redoMemoryBytes - (old != null ? old.estimatedBytes : 0));
+            }
+        }
+
+        /// <summary>
+        /// 撤销/重做前捕获“当前状态”，作为反方向的一步：
+        /// 结构/属性 → 当前图层结构快照；像素/分块 → 当前图层整层快照；变换 → 当前各层变换快照；钢笔 → 当前钢笔+选区快照。
+        /// </summary>
+        private UndoState CaptureOppositeState(UndoState reference)
+        {
+            if (reference == null) return null;
+            string label = reference.label;
+            var s = new UndoState { label = label };
+            bool any = false;
+            if (reference.layerStructure != null || reference.createdLayer != null)
+            {
+                s.layerStructure = CaptureLayerStructure();
+                any = true;
+            }
+            if (reference.pixels != null || (reference.tiles != null && reference.tiles.Count > 0))
+            {
+                MaskLayerNode target = reference.layer;
+                if (target == null || target.isGroup || target.pixels == null || !ContainsNode(_layerRoots, target)) target = _activeLayer;
+                if (target != null && !target.isGroup && target.pixels != null)
+                {
+                    s.layer = target;
+                    s.layerId = target.id;
+                    s.pixels = (Color32[])target.pixels.Clone();
+                    s.boundsX = target.x;
+                    s.boundsY = target.y;
+                    s.boundsW = target.w;
+                    s.boundsH = target.h;
+                    s.layerOpacity = target.opacity;
+                    s.layerFill = target.fill;
+                    s.layerBlend = target.blendMode;
+                    any = true;
+                }
+            }
+            if (reference.pixelSnapshots != null && reference.pixelSnapshots.Count > 0)
+            {
+                s.pixelSnapshots = new List<TransformLayerSnapshot>();
+                for (int i = 0; i < reference.pixelSnapshots.Count; i++)
+                {
+                    TransformLayerSnapshot snap = reference.pixelSnapshots[i];
+                    if (snap != null && snap.layer != null && ContainsNode(_layerRoots, snap.layer))
+                        s.pixelSnapshots.Add(CaptureTransformSnapshot(snap.layer));
+                }
+                if (s.pixelSnapshots.Count > 0) any = true;
+            }
+            if (reference.penSnapshot)
+            {
+                UndoState pen = BuildPenUndoState(label);
+                s.penSnapshot = true;
+                s.penContours = pen.penContours;
+                s.penCurrent = pen.penCurrent;
+                s.selection = pen.selection;
+                s.hasSelection = pen.hasSelection;
+                s.selectionCount = pen.selectionCount;
+                any = true;
+            }
+            return any ? s : null;
+        }
+
+        private void UndoLast()
+        {
+            if (_undoStack.Count == 0) return;
+            int last = _undoStack.Count - 1;
+            UndoState state = _undoStack[last];
+            _undoStack.RemoveAt(last);
+            if (state == null) return;
+            if (state.estimatedBytes <= 0) state.estimatedBytes = EstimateUndoBytes(state);
+            _undoMemoryBytes = Math.Max(0L, _undoMemoryBytes - state.estimatedBytes);
+            UndoState redo = CaptureOppositeState(state);
+            bool changed = ApplyUndoState(state);
+            if (!changed) return;
+            if (redo != null) PushRedoState(redo);
+            SetStatus("已撤销：" + (string.IsNullOrEmpty(state.label) ? "上一步" : state.label), MessageType.Info);
+            Repaint();
+        }
+
+        private void RedoLast()
+        {
+            if (_redoStack.Count == 0) return;
+            int last = _redoStack.Count - 1;
+            UndoState state = _redoStack[last];
+            _redoStack.RemoveAt(last);
+            if (state == null) return;
+            if (state.estimatedBytes <= 0) state.estimatedBytes = EstimateUndoBytes(state);
+            _redoMemoryBytes = Math.Max(0L, _redoMemoryBytes - state.estimatedBytes);
+            UndoState undo = CaptureOppositeState(state);
+            bool changed = ApplyUndoState(state);
+            if (!changed) return;
+            if (undo != null)
+            {
+                undo.estimatedBytes = EstimateUndoBytes(undo);
+                AddUndoStateWithBudget(undo);
+            }
+            SetStatus("已重做：" + (string.IsNullOrEmpty(state.label) ? "上一步" : state.label), MessageType.Info);
+            Repaint();
+        }
+
+        /// <summary>窗口内 Ctrl+Shift+Z / Ctrl+Y 可能重复到达：50ms 内只执行一次。</summary>
+        private void RedoFromShortcut()
+        {
+            double now = EditorApplication.timeSinceStartup;
+            if (now - _lastRedoShortcutTime < 0.05) return;
+            _lastRedoShortcutTime = now;
+            RedoLast();
+        }
     }
 }

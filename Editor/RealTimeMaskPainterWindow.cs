@@ -7,7 +7,7 @@ using UnityEngine.SceneManagement;
 namespace Yuwanovo.MaskPainter
 {
     /// <summary>
-    /// 实时蒙版绘制 v0.12.8（PS 式调色器（色域+色相条+HSL/RGB/色号/色板）+ 图层不透明度/填充滑块与按钮自适应 + 保存栏按钮自适应 + 图层拖动排序；UV 区域快速选择+边缘拓补/靶标光标/内部空隙补实/覆盖层无旧线；所选贴图/图片=默认底图层可编辑、快速滑动画笔、PS 式图层（填充/不透明度）、PSD 互通、变换实时预览、钢笔、撤销预算、自动保存、GPU 合成、HUD）
+    /// 实时蒙版绘制 v0.12.9（白/浅灰透明棋盘格画布背景（仅观察）+ 图层混合模式下拉（CPU/GPU 合成、撤销/重做、工程保存/复制）+ 通用重做栈（Ctrl+Shift+Z / Ctrl+Y、菜单、工具栏/工具区按钮）+ 拾色器/图层滑块/按钮尺寸；UV 区域快速选择+边缘拓补/靶标光标/内部空隙补实/覆盖层无旧线；所选贴图/图片=默认底图层可编辑、快速滑动画笔、PS 式图层（填充/不透明度/混合模式）、PSD 互通、变换实时预览、钢笔、撤销预算、自动保存、GPU 合成、HUD）
     /// 布局：左侧窄栏（扫描当前场景贴图 + 画笔 + 保存），右侧大画布（原图上实时画黑白蒙版）。
     /// - 贴图从"当前场景里被材质引用的 Texture2D"扫描列表里选
     /// - 黑白蒙版：RGB=黑白值，Alpha=绘制覆盖度（仅预览用，保存时输出不透明 PNG）
@@ -69,6 +69,20 @@ namespace Yuwanovo.MaskPainter
                 if (windows[i] != null && windows[i]._undoStack.Count > 0)
                 {
                     windows[i].UndoFromShortcut();
+                    return;
+                }
+            }
+        }
+
+        [MenuItem(MenuRoot + "/重做", false, 5)]
+        private static void RedoFromMenu()
+        {
+            var windows = Resources.FindObjectsOfTypeAll<RealTimeMaskPainterWindow>();
+            for (int i = 0; i < windows.Length; i++)
+            {
+                if (windows[i] != null && windows[i]._redoStack.Count > 0)
+                {
+                    windows[i].RedoFromShortcut();
                     return;
                 }
             }
@@ -194,6 +208,8 @@ namespace Yuwanovo.MaskPainter
 
         private Texture2D _maskPreview;
         private Texture2D _cursorRing;
+        // v0.12.9：画布透明棋盘格（仅 OnGUI 观察用；不进入预览/合成/导出/工程）
+        private Texture2D _checkerTex;
         private Color32[] _previewPixels;
         private int _maskW;
         private int _maskH;
@@ -238,7 +254,11 @@ namespace Yuwanovo.MaskPainter
         }
 
         private readonly List<UndoState> _undoStack = new List<UndoState>();
+        // v0.12.9：重做栈（撤销时捕获“撤销前→当前”的逆状态；新操作清空；与撤销同预算上限）
+        private readonly List<UndoState> _redoStack = new List<UndoState>();
+        private long _redoMemoryBytes;
         private double _lastUndoShortcutTime = -10.0;
+        private double _lastRedoShortcutTime = -10.0;
         private bool _dirty;
 
         private readonly List<Texture2D> _sceneTextures = new List<Texture2D>();
@@ -311,6 +331,7 @@ namespace Yuwanovo.MaskPainter
             RestoreRealtimePreview(false);
             CleanupTools();
             DestroyThumbnails();
+            DestroyCheckerTexture();
             if (_maskPreview != null) { DestroyImmediate(_maskPreview); _maskPreview = null; }
             if (_cursorRing != null) { DestroyImmediate(_cursorRing); _cursorRing = null; }
             if (_uvWireframe != null) { DestroyImmediate(_uvWireframe); _uvWireframe = null; }
@@ -319,7 +340,7 @@ namespace Yuwanovo.MaskPainter
             ClearDocumentCache();
             ClearLayerState();
             _previewPixels = null;
-            _undoStack.Clear();
+            ClearUndoRedoHistory();
         }
 
         // ------------------------------------------------------------
@@ -780,7 +801,7 @@ namespace Yuwanovo.MaskPainter
             // 每个贴图建立独立图层栈；新图层像素全透明（未绘制）。
             InitializeLayersForNewMask();
 
-            _undoStack.Clear();
+            ClearUndoRedoHistory();
             _dirty = false;
             _lastSavedPath = string.Empty;
             _strokeActive = false;
@@ -813,7 +834,7 @@ namespace Yuwanovo.MaskPainter
             _docName = "";
             _docKey = "";
             InvalidatePreviewBBox();
-            _undoStack.Clear();
+            ClearUndoRedoHistory();
             _dirty = false;
             ResetFileSaveState();
             _strokeActive = false;
@@ -1129,9 +1150,9 @@ namespace Yuwanovo.MaskPainter
                     "工具：B 画笔 · E 橡皮 · Q 快速选择 · L 套索 · M 选框 · G 渐变 · W 魔棒 · P 钢笔 · I 吸管\n" +
                     "选区：Shift/Alt 加选/减选 · Ctrl+A 全选 · Ctrl+Shift+I 反选 · Ctrl+D 取消 · Esc 取消当前拖动/套索/选框/渐变\n" +
                     "绘制：左键前景 · Shift 左键背景（画笔） · Alt 左键吸色（画笔/橡皮） · [ ] 笔刷 · X 交换 · D 默认黑白 · Alt+Del 填前景 · Ctrl+Del 填背景\n" +
-                    "图层：+图层/+分组 · 拖动排序/拖入分组 · Ctrl+J 复制所选层/组 · Alt+Z 撤销结构操作\n" +
+                    "图层：+图层/+分组 · 拖动排序/拖入分组 · Ctrl+J 复制所选层/组 · 图层面板不透明度/填充/混合模式（单选像素层）\n" +
                     "画布：滚轮缩放（上放大/下缩小）· 中键平移 · −/= 缩放 · U UV 网格\n" +
-                    "撤销：Alt+Z / 顶部撤销按钮（像素、钢笔、渐变新层、图层增删/移动/编组/解组/显隐/重命名）",
+                    "撤销/重做：Alt+Z 撤销 · Ctrl+Shift+Z 或 Ctrl+Y 重做（含像素、钢笔、渐变新层、图层增删/移动/编组/解组/显隐/重命名、不透明度/填充/混合模式）· 顶部撤销/重做按钮",
                     EditorStyles.wordWrappedMiniLabel);
             }
         }
@@ -1181,6 +1202,15 @@ namespace Yuwanovo.MaskPainter
                         UndoLast();
                     }
                 }
+                GUILayout.Space(3f);
+                using (new EditorGUI.DisabledScope(_redoStack.Count == 0))
+                {
+                    string redoLabel = _redoStack.Count > 0 ? "重做 ×" + _redoStack.Count : "重做";
+                    if (GUILayout.Button(new GUIContent(redoLabel, "重做（Ctrl+Shift+Z / Ctrl+Y）；可重做 " + _redoStack.Count + " 步；撤销前的反向状态快照，内存上限与撤销共用设置。"), GUILayout.Width(66f), GUILayout.Height(22f)))
+                    {
+                        RedoLast();
+                    }
+                }
                 GUILayout.Space(4f);
                 using (new EditorGUI.DisabledScope(!HasValidMaskData()))
                 {
@@ -1216,6 +1246,56 @@ namespace Yuwanovo.MaskPainter
             }
         }
 
+        /// <summary>v0.12.9：透明棋盘格纹理（32×32，16px 单元；白 #FFFFFF / 浅灰 #CCCCCC；仅屏幕显示）。</summary>
+        private void EnsureCheckerTexture()
+        {
+            if (_checkerTex != null) return;
+            const int size = 32;
+            const int cell = 16;
+            _checkerTex = new Texture2D(size, size, TextureFormat.RGBA32, false, false);
+            _checkerTex.hideFlags = HideFlags.HideAndDontSave;
+            _checkerTex.wrapMode = TextureWrapMode.Repeat;
+            _checkerTex.filterMode = FilterMode.Point;
+            var px = new Color32[size * size];
+            Color32 light = new Color32(255, 255, 255, 255);
+            Color32 shade = new Color32(204, 204, 204, 255);
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    px[y * size + x] = (((x / cell) + (y / cell)) & 1) == 0 ? light : shade;
+                }
+            }
+            _checkerTex.SetPixels32(px);
+            _checkerTex.Apply(false);
+        }
+
+        private void DestroyCheckerTexture()
+        {
+            if (_checkerTex != null)
+            {
+                DestroyImmediate(_checkerTex);
+                _checkerTex = null;
+            }
+        }
+
+        /// <summary>
+        /// v0.12.9：在文档范围（localCanvas）内先画棋盘格，再把带 alpha 的预览纹理叠在其上。
+        /// 只影响屏幕观察；纹理不参与图层合成、蒙版/选区、导出或工程保存；屏幕固定 8px 单元、锚定文档左上角，
+        /// 随画布平移/缩放裁剪，不会越出文档边界或错位。
+        /// </summary>
+        private void DrawTransparencyCheckerboard(Rect localCanvas)
+        {
+            if (localCanvas.width < 1f || localCanvas.height < 1f) return;
+            EnsureCheckerTexture();
+            if (_checkerTex == null) return;
+            GUI.BeginClip(localCanvas);
+            // 纹理 32px 含 2×2 个 16px 单元；UV 每 16 屏幕像素重复一次 → 每格 8px。
+            Rect uv = new Rect(0f, 0f, localCanvas.width / 16f, localCanvas.height / 16f);
+            GUI.DrawTextureWithTexCoords(new Rect(0f, 0f, localCanvas.width, localCanvas.height), _checkerTex, uv, false);
+            GUI.EndClip();
+        }
+
         private void DrawCanvas(Rect rect)
         {
             EnsureCursorRing();
@@ -1238,6 +1318,8 @@ namespace Yuwanovo.MaskPainter
             EditorGUI.DrawRect(rect, new Color(0.10f, 0.10f, 0.10f, 1f));
             GUI.BeginClip(rect);
             Rect localCanvas = new Rect(drawRect.x - rect.x, drawRect.y - rect.y, drawRect.width, drawRect.height);
+            // v0.12.9：透明/半透明区域显示白/浅灰棋盘格（仅显示；不参与合成/导出/保存）
+            DrawTransparencyCheckerboard(localCanvas);
             // 预览纹理覆盖「画布 ∪ 可见图层 bounds」：pasteboard 上也能看到画布外像素（变暗显示）。
             int pMinX = _previewW > 0 ? _previewMinX : 0;
             int pMinY = _previewH > 0 ? _previewMinY : 0;
@@ -1685,6 +1767,19 @@ namespace Yuwanovo.MaskPainter
                 e.Use();
                 return;
             }
+            // v0.12.9：重做 Ctrl+Shift+Z / Ctrl+Y（撤销仍为 Alt+Z）
+            if (ctrl && !e.alt && e.keyCode == KeyCode.Z && e.shift)
+            {
+                RedoFromShortcut();
+                e.Use();
+                return;
+            }
+            if (ctrl && !e.alt && e.keyCode == KeyCode.Y)
+            {
+                RedoFromShortcut();
+                e.Use();
+                return;
+            }
             if (e.alt && e.keyCode == KeyCode.Z)
             {
                 UndoFromShortcut();
@@ -1829,6 +1924,8 @@ namespace Yuwanovo.MaskPainter
         private void PushUndoState(UndoState state)
         {
             if (state == null) return;
+            // v0.12.9：新的可撤销操作会清空重做历史
+            ClearRedoHistory();
             AddUndoStateWithBudget(state);
         }
 
@@ -1838,16 +1935,10 @@ namespace Yuwanovo.MaskPainter
             PushUndoForFullLayer(_activeLayer, "图层「" + ShortenName(_activeLayer.name, 10) + "」编辑");
         }
 
-        private void UndoLast()
+        /// <summary>应用一个撤销/重做状态（不管理栈/内存/状态栏）；由 UndoLast / RedoLast 调用。</summary>
+        private bool ApplyUndoState(UndoState state)
         {
-            if (_undoStack.Count == 0) return;
-            int last = _undoStack.Count - 1;
-            UndoState state = _undoStack[last];
-            _undoStack.RemoveAt(last);
-            if (state == null) return;
-            if (state.estimatedBytes <= 0) state.estimatedBytes = EstimateUndoBytes(state);
-            _undoMemoryBytes = Math.Max(0L, _undoMemoryBytes - state.estimatedBytes);
-
+            if (state == null) return false;
             bool changed = false;
             if (state.layerStructure != null)
             {
@@ -1953,11 +2044,7 @@ namespace Yuwanovo.MaskPainter
                 RestorePenUndoState(state);
                 changed = true;
             }
-            if (changed)
-            {
-                SetStatus("已撤销：" + (string.IsNullOrEmpty(state.label) ? "上一步" : state.label), MessageType.Info);
-                Repaint();
-            }
+            return changed;
         }
 
         /// <summary>窗口内 Alt+Z 与菜单级 Alt+Z 可能在同一帧同时到达：快捷键入口 50ms 内只执行一次；按钮直接走 UndoLast。</summary>

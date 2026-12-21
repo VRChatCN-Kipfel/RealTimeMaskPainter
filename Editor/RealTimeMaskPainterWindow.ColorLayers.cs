@@ -605,7 +605,7 @@ namespace Yuwanovo.MaskPainter
             _layerRows.Clear();
             ResetSelectionAndPen();
             InvalidateBasePixels();
-            _undoStack.Clear();
+            ClearUndoRedoHistory();
             _strokeActive = false;
             _hasLastUv = false;
             _panning = false;
@@ -1082,17 +1082,7 @@ namespace Yuwanovo.MaskPainter
                             {
                                 c = GrayFromStraightPremul(c);
                             }
-                            else if (mode == 3)
-                            {
-                                float bg = ((px / 16 + py / 16) & 1) == 0 ? 0.26f : 0.36f;
-                                float a = c.a / 255f;
-                                float inv = 1f - a;
-                                c = new Color32(
-                                    (byte)Mathf.RoundToInt(Mathf.Clamp01((c.r / 255f) * a + bg * inv) * 255f),
-                                    (byte)Mathf.RoundToInt(Mathf.Clamp01((c.g / 255f) * a + bg * inv) * 255f),
-                                    (byte)Mathf.RoundToInt(Mathf.Clamp01((c.b / 255f) * a + bg * inv) * 255f),
-                                    255);
-                            }
+                            // v0.12.9：mode 3（仅彩色图层）保留 alpha，透明处交给画布棋盘格显示（不再烘焙暗色棋盘）。
                             _previewPixels[row + px] = c;
                         }
                     }
@@ -1136,12 +1126,9 @@ namespace Yuwanovo.MaskPainter
             if (mode == 3)
             {
                 CompositeLayersAt(visible, cx, cy, out pr, out pg, out pb, out pa);
-                float bg = ((px / 16 + py / 16) & 1) == 0 ? 0.26f : 0.36f;
-                float inv = 1f - pa;
-                byte r = (byte)Mathf.RoundToInt(Mathf.Clamp01(pr + bg * inv) * 255f);
-                byte g = (byte)Mathf.RoundToInt(Mathf.Clamp01(pg + bg * inv) * 255f);
-                byte b = (byte)Mathf.RoundToInt(Mathf.Clamp01(pb + bg * inv) * 255f);
-                return new Color32(r, g, b, 255);
+                byte mr, mg, mb, ma;
+                MaskBlend.ToStraightBytes(pr, pg, pb, pa, out mr, out mg, out mb, out ma);
+                return new Color32(mr, mg, mb, ma);
             }
             float scale = (mode == 1 && !_baseIsLayer) ? opacity : 1f;
             if (inCanvas) CompositeOverBaseAt(visible, cx, cy, baseC, out pr, out pg, out pb, out pa, scale);

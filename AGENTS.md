@@ -93,7 +93,7 @@ git tag -l
   - 文档/图层核心：`MaskDocumentCore` 的可变边界（画布坐标、左下原点、行 0=底部）、`MaskLayerNode{x,y,w,h,opacity,blendMode,pixels,pixelVersion}`；**画布外像素必须保留**，导出只取画布内。
   - 混合/合成：`MaskBlend`（W3C/PS 公式、预乘 float 累加、PSD 4 字符键）为 CPU 真值；GPU `Hidden/MaskPainterCompose` 必须与 CPU 同公式（半浮点中间 RT、单次量化、整数像素采样；非分离混合/超 2GB 贴图/异常回退 CPU）。任何合成改动必须同时跑 GPU↔CPU 对照（窗口预览/可见合成/彩色/灰度导出/变换，max ≤ 1~2）。
   - PSD：`Editor/Psd/` 11 文件为冻结 codec（`PsdReader/Writer/Rasterizer/Adjustments/Effects/Descriptor/Json/Blend/Binary/Types/Codec`）。改动必须复核全部样例（导入 vs 合并图、导出→回导 changedPixels=0、PS 2023 打开/夹具）、更新 `PSD_CODEC_REPORT.md` 与 `LICENSE_AUDIT.md`，并确认导出只含像素层+组（调整/效果已烘焙、文字/形状/智能对象缓存栅格化、不合并）。
-  - 撤销：64×64 tile 写时复制、默认 100 步 / 512 MB、超限淘汰最旧、`Alt+Z`（无重做；`Ctrl+Z` 归 Unity）；不要破坏“整层/选区/结构/变换/PSD 追加”各路径与警告条/清理逻辑。
+  - 撤销/重做：64×64 tile 写时复制、默认 100 步 / 512 MB、超限淘汰最旧、`Alt+Z` 撤销 / `Ctrl+Shift+Z`、`Ctrl+Y` 重做（`Ctrl+Z` 仍归 Unity）；重做为逆向状态捕获（结构/像素/变换/钢笔）；新操作清空重做栈，新文档/加载清空两者；不要破坏“整层/选区/结构/变换/PSD 追加”各路径与警告条/清理逻辑。
   - 保存/自动保存：`.mpmask`（MPK1 + Deflate + SHA-256 + 原子写 + `.bak`）；自动保存默认 10 分钟且空闲才写；PSD/未保存仅写恢复点，绝不改原 PSD；`Ctrl+S`/`Ctrl+Alt+S`/`Ctrl+Shift+S` 语义不得退化。
   - HUD：`HardwareSampler` 后台线程 + 超时 + 缓存 + 降级；`MaskPainterHud` 1 秒采样、不拦截点击、可设置关闭；不得引入网络/外部进程。
   - 兼容：`.mpmask`/PSD 格式与设置键（`MaskPainter.v012.`）向后兼容；旧 `MaskPainterStorage` 兼容路径保留；旧快捷键/工具行为不无故改变。
@@ -149,7 +149,7 @@ git tag -l
 
 ## 6. 版本、发布与校验规范
 
-- **版本号**：`README.md` 标题、`CHANGELOG.md` 顶部、`VALIDATION_REPORT.md`、`LICENSE_AUDIT.md`、`OPTIMIZATION_ROUNDS.md` 同步；GitHub tag/Release 同名 `vX.Y.Z`（当前 `v0.12.8`）。`.mpmask`/PSD 格式或设置键有破坏性变化才升 minor；否则 patch。
+- **版本号**：`README.md` 标题、`CHANGELOG.md` 顶部、`VALIDATION_REPORT.md`、`LICENSE_AUDIT.md`、`OPTIMIZATION_ROUNDS.md` 同步；GitHub tag/Release 同名 `vX.Y.Z`（当前 `v0.12.9`）。`.mpmask`/PSD 格式或设置键有破坏性变化才升 minor；否则 patch。
 - **CHANGELOG**：顶部新增 `## vX.Y.Z — 标题（YYYY-MM-DD）`；列修复/新增/验证/回归/已知限制；不写本机路径/凭证/真实样例文件内容。
 - **Release assets**（固定）：
   - `RealTimeMaskPainter_vX.Y.Z.unitypackage`（含 `Editor/LICENSE.md`、`Editor/THIRD_PARTY_NOTICES.md`、`.meta`；无样例/截图/PSD/DLL）

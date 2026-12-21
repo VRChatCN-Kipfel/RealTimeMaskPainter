@@ -47,6 +47,30 @@ namespace Yuwanovo.MaskPainter
             LinearLight, VividLight, PinLight, HardMix, Subtract, Divide
         };
 
+        /// <summary>v0.12.9：图层面板“混合模式”下拉菜单（常用在前；前 20 项 GPU 直接支持，后 6 项非分离模式走 CPU 参考实现）。</summary>
+        public static readonly string[] MenuKeys =
+        {
+            Normal, Multiply, Screen, Overlay, Darken, Lighten, ColorDodge, ColorBurn,
+            HardLight, SoftLight, Difference, Exclusion, LinearDodge, LinearBurn,
+            LinearLight, VividLight, PinLight, HardMix, Subtract, Divide,
+            Hue, Saturation, Color, Luminosity, DarkerColor, LighterColor
+        };
+
+        public static readonly string[] MenuNames =
+        {
+            "正常", "正片叠底", "滤色", "叠加", "变暗", "变亮", "颜色减淡", "颜色加深",
+            "强光", "柔光", "差值", "排除", "线性减淡", "线性加深",
+            "线性光", "亮光", "点光", "实色混合", "减去", "划分",
+            "色相", "饱和度", "颜色", "明度", "较暗颜色", "较亮颜色"
+        };
+
+        public static int MenuIndex(string key)
+        {
+            string k = NormalizeKey(key);
+            for (int i = 0; i < MenuKeys.Length; i++) if (MenuKeys[i] == k) return i;
+            return 0;
+        }
+
         public static string NormalizeKey(string key)
         {
             if (string.IsNullOrEmpty(key)) return Normal;

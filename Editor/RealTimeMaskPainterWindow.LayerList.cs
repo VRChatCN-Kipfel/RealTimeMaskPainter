@@ -351,6 +351,15 @@ namespace Yuwanovo.MaskPainter
                     }
                 }
                 y += 20f;
+                // v0.12.9：混合模式下拉（接入 CPU/GPU 合成、撤销/重做、工程保存）
+                int blendIdx = propTarget != null ? MaskBlend.MenuIndex(propTarget.blendMode) : 0;
+                GUI.Label(new Rect(x, y + 1f, 48f, 16f), new GUIContent("混合", "图层混合模式：与下方图层按所选模式合成（CPU/GPU 同公式，非分离模式自动用 CPU）；单选像素图层可调。"), EditorStyles.miniLabel);
+                int newBlendIdx = EditorGUI.Popup(new Rect(x + 50f, y, Mathf.Max(60f, w - 50f), 18f), blendIdx, MaskBlend.MenuNames);
+                if (propTarget != null && newBlendIdx != blendIdx)
+                {
+                    SetLayerBlendModeFromMenu(propTarget, newBlendIdx);
+                }
+                y += 22f;
             }
             y += 4f;
 
@@ -366,8 +375,20 @@ namespace Yuwanovo.MaskPainter
             Rect listRect = new Rect(x, y, w, listH);
             DrawLayerList(listRect);
             GUI.Label(new Rect(x, footerY, w, footerH),
-                "点击选层 · Ctrl/Shift 多选 · 拖动排序 / 拖到分组上放入\n+分组 编入所选 · 解组 放回子层 · Ctrl+J 复制层 · 图层操作可 Alt+Z 撤销",
+                "点击选层 · Ctrl/Shift 多选 · 拖动排序 / 拖到分组上放入\n+分组 编入所选 · 解组 放回子层 · Ctrl+J 复制层 · Alt+Z 撤销 / Ctrl+Shift+Z 重做",
                 EditorStyles.wordWrappedMiniLabel);
+        }
+
+        /// <summary>v0.12.9：由混合模式下拉触发的统一入口（真实 UI 与探针同路径）；一次选择入一条结构撤销，随后 MarkEdited 即时重合成。</summary>
+        private void SetLayerBlendModeFromMenu(MaskLayerNode target, int menuIndex)
+        {
+            if (target == null || target.isGroup || !HasValidMaskData()) return;
+            if (menuIndex < 0 || menuIndex >= MaskBlend.MenuKeys.Length) return;
+            string key = MaskBlend.MenuKeys[menuIndex];
+            if (MaskBlend.NormalizeKey(target.blendMode) == key) return;
+            PushLayerStructureUndo("调整图层混合模式");
+            target.blendMode = key;
+            MarkEdited();
         }
 
         private void DrawLayerList(Rect listRect)

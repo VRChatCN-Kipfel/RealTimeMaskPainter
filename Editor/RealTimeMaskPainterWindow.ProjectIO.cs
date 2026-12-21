@@ -15,7 +15,7 @@ namespace Yuwanovo.MaskPainter
     public sealed partial class RealTimeMaskPainterWindow
     {
         private const string ProjectMagic = "MPK1";
-        private const string AppVersionLabel = "0.12.8";
+        private const string AppVersionLabel = "0.12.9";
 
         [Serializable]
         private sealed class ProjectLayerRec
@@ -916,7 +916,7 @@ namespace Yuwanovo.MaskPainter
                 _realtimePreviewMode = Mathf.Clamp(m.realtimeMode, 0, 2);
                 _eyedropperSource = Mathf.Clamp(m.eyedropperSource, 0, 2);
                 _eyedropperSampleIndex = Mathf.Clamp(m.eyedropperSampleIndex, 0, 2);
-                _undoStack.Clear();
+                ClearUndoRedoHistory();
                 _strokeActive = false;
                 _panning = false;
                 _hasLastUv = false;

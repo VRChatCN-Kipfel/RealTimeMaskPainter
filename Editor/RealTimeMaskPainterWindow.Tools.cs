@@ -265,6 +265,10 @@ namespace Yuwanovo.MaskPainter
                 {
                     if (GUILayout.Button("撤销 ×" + _undoStack.Count, GUILayout.Height(22f))) UndoLast();
                 }
+                using (new EditorGUI.DisabledScope(_redoStack.Count == 0))
+                {
+                    if (GUILayout.Button(_redoStack.Count > 0 ? "重做 ×" + _redoStack.Count : "重做", GUILayout.Height(22f))) RedoLast();
+                }
                 if (GUILayout.Button(new GUIContent("反相", "反相当前图层已绘制像素的 RGB（保持透明度）；有选区时只反相选区内"), GUILayout.Height(22f))) InvertMask();
             }
             using (new EditorGUILayout.HorizontalScope())
@@ -1004,6 +1008,12 @@ namespace Yuwanovo.MaskPainter
         /// <summary>记录一步钢笔/选区状态快照（供撤销：加锚点、拖锚点/手柄、打断手柄、闭合、清空、转选区）。</summary>
         private void PushPenUndo(string label)
         {
+            PushUndoState(BuildPenUndoState(label));
+        }
+
+        /// <summary>v0.12.9：构建当前钢笔/选区快照（PushPenUndo 与撤销→重做逆向捕获共用）。</summary>
+        private UndoState BuildPenUndoState(string label)
+        {
             var state = new UndoState
             {
                 penSnapshot = true,
@@ -1021,7 +1031,7 @@ namespace Yuwanovo.MaskPainter
                 state.penContours.Add(copy);
             }
             for (int i = 0; i < _penCurrent.Count; i++) state.penCurrent.Add(ClonePenAnchor(_penCurrent[i]));
-            PushUndoState(state);
+            return state;
         }
 
         private void RestorePenUndoState(UndoState state)

@@ -1,5 +1,35 @@
 # 更新日志（CHANGELOG）
 
+## v0.12.9 — 画布棋盘格背景 / 图层混合模式 / 撤销+重做（2026-12-21）
+
+> 两项指定改动：① 画布白/浅灰透明棋盘格（仅观察；不参与合成/蒙版/选区/导出/保存）；② 图层混合模式下拉（26 种，至少含正常/正片叠底/滤色/叠加/变暗/变亮；真实参与 CPU/GPU 合成、撤销/重做、工程保存、复制；旧工程默认正常）。自动补齐通用“重做”。`V0129` **13 项 PASS**；真实按键撤销/重做实测；自检 23+6 PASS；未创建 tag/Release。
+
+### 1. 画布透明棋盘格（仅显示）
+- `EnsureCheckerTexture`：32×32 RGBA 纹理（16px 单元，#FFFFFF/#CCCCCC；Wrap Repeat、Point、HideAndDontSave）；`DrawTransparencyCheckerboard(localCanvas)` 在 `DrawCanvas` 的 `GUI.BeginClip(rect)` 内、预览纹理**之前**，用 `GUI.BeginClip(localCanvas)` 裁剪到文档范围并 `GUI.DrawTextureWithTexCoords`（UV = 宽高/16 → 每格 8 屏幕像素）平铺；锚定文档左上角，平移随文档、缩放保持屏幕格；pasteboard 仍暗色；不接触 `_previewPixels/_maskPreview`、图层、选区、导出、工程。
+- “仅彩色图层”（mode 3）不再烘焙暗色棋盘（GPU/CPU 两条预览路径均保留 alpha），透明处统一显示棋盘格；mode 2 黑白蒙版保持不透明灰度。
+- `OnDisable` 销毁 `_checkerTex`；资源不写入工程/资产。
+- 证据：`V0129` 导出像素（alpha=128 红层）在开启棋盘格/重绘前后逐字节相同；预览/mode3 中心 alpha=128；实拍 `v0129_checker.png`（半透明红圆+棋盘格）、`v0129_checker_zoom.png`（220% 缩放/平移，裁剪正确）、`v0129_checker_mode3.png`。
+
+### 2. 图层混合模式（真实合成）
+- `MaskBlend.MenuKeys/MenuNames/MenuIndex`：26 项（前 6 必需：正常/正片叠底/滤色/叠加/变暗/变亮；其余 14 分离 + 6 非分离：色相/饱和度/颜色/明度/较暗/较亮颜色）。
+- 图层面板“混合”下拉（`EditorGUI.Popup`，位于不透明度/填充下方；单选像素层可调，分组/多选禁用）；回调统一 `SetLayerBlendModeFromMenu(target, index)`：先 `PushLayerStructureUndo("调整图层混合模式")` 再改 `blendMode` 并 `MarkEdited()`（即时重合成画布/场景预览）。
+- CPU `MaskBlend.CompositePremul` 支持全部 26 种；GPU `MaskGpuCompositor.BlendId` 支持前 20 分离模式，6 种非分离由 `TryComposeVisibleGpu` 失败回退 CPU（结果一致）。`blendMode` 已贯穿 `MaskLayerNode`、结构快照（含混合/不透明度/填充）、`UndoState.layerBlend`、`TransformLayerSnapshot.blend`、`CloneNodeForDuplicate`、`.mpmask` `blend`（旧缺省 `norm`→正常）、PSD 映射（既有）。
+- 证据：`V0129` 必需 6 模式数值（正片叠底 63,71,43；滤色 217,209,227；叠加 179,141,86；变暗 80,100,50；变亮 200,180,220）；全 26 模式 CPU 参考 vs GPU/回退 **0 失配**；UI helper + 撤销/重做；复制保留；工程保存读取 Screen/180/90 与合成一致；旧默认正常；实拍正片叠底（`v0129_blend_multiply.png`）。
+
+### 3. 撤销 / 重做（自动补齐）
+- 统一逆向状态：`UndoLast`/`RedoLast` 在应用前 `CaptureOppositeState`（结构/属性→`CaptureLayerStructure`；像素/分块→当前层整层快照；变换→各层 `CaptureTransformSnapshot`；钢笔→`BuildPenUndoState`），`ApplyUndoState` 复用原撤销恢复；撤销↔重做互推；`PushRedoState` 与撤销同预算裁剪；新 `PushUndoState` 清空重做；`ClearUndoRedoHistory` 替换全部 `_undoStack.Clear()`（新建/加载/清空/PSD 导入等）。
+- 入口：`Alt+Z` 撤销（既有）；`Ctrl+Shift+Z`/`Ctrl+Y` 重做（窗口快捷键 50ms 防抖）；菜单 `实时蒙版绘制/重做`；顶部工具栏 `重做 ×N`；画笔工具条 `重做 ×N`；帮助/图层底部提示更新。
+- 证据：真实按键：`Alt+Z`→正片叠底变正常（undo1/redo1）；`Ctrl+Shift+Z`→恢复正片叠底；`Alt+Z`+`Ctrl+Y`→恢复正片叠底；探针：新操作清重做、快捷键、拖动排序撤销/重做、像素撤销/重做、新文档清空两栈。
+
+### 4. 算法来源与合规（摘要，详见 README §0.4 / LICENSE_AUDIT §19）
+- 公式来源：W3C *Compositing and Blending Level 1*（CRD 2024-03-21）§5/§9/§10.1；Adobe *PDF Reference 1.7* / ISO 32000-1 混合模式（含非分离 §11.3.4）。全部为公开标准数学公式，本项目自行实现（`MaskBlend.cs`/既有 shader）；**未复制** GitHub/博客/库源码，无新增依赖/素材。W3C 文档为 W3C Document License（仅参考公式）；MIT 保持；GitHub 许可证/合规风险 **低/无新增义务**。
+
+### 5. 限制
+- 棋盘格仅文档范围、屏幕固定 8px 格；pasteboard 暗色；mode 3 改由棋盘格显示透明。
+- 混合模式仅单选像素层；6 种非分离 GPU 回退 CPU（大图较慢）；分组混合未参与合成。
+- 重做对像素/分块使用整层快照（受预算淘汰）；选区改选仍不进撤销栈。
+- 真实鼠标点选混合下拉菜单项未自动化（`EditorGUI.Popup` 回调与探针同一 `SetLayerBlendModeFromMenu`；真实键盘撤销/重做已验证）；棋盘格缩放/平移用同一 `_zoom/_pan` 渲染路径状态实拍；v0.12.8 调色器/保存栏/滑块未改。
+
 ## v0.12.8 — 拾色器 PS 化重做 / 图层不透明度+填充滑块 / 按钮尺寸修复（2026-12-21）
 
 > 3 项指定 UI 改动：① 拾色器参照 PS 布局重做（色域+色相条、新的/当前、HSL/RGB/色号、色板/我的色号/添加色号）；② 图层面板按钮尺寸协调不裁切 + 新增不透明度/填充滑块并接入实际图层属性与实时画布；③ 保存面板“打开…/新建”加宽不裁切。`V0128` 11 项 PASS；真实鼠标拖动/点击/添加色号验证；自检 23+6 PASS；未创建 tag/Release。

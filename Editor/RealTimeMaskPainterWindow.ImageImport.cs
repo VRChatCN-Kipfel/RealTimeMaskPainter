@@ -406,7 +406,7 @@ namespace Yuwanovo.MaskPainter
             _maskH = h;
             InvalidatePreviewBBox();
             ResetSelectionAndPen();
-            _undoStack.Clear();
+            ClearUndoRedoHistory();
             _zoom = 1f;
             _pan = Vector2.zero;
             _dirty = true;

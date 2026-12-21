@@ -1,8 +1,21 @@
-# 优化与迭代记录 — v0.12.8
+# 优化与迭代记录 — v0.12.9
 
-> v0.12.7 / v0.12.6 / v0.12.5 / v0.12.4 / v0.12.3 / v0.12.2 / v0.12.1 / v0.12.0 的完整实施轮次见下方保留章节；v0.11.2 及更早的轮次记录见内部归档 `archive/OPTIMIZATION_ROUNDS_v0.11.2.md`（不随公开包分发）。本文件顶部新增 v0.12.8 轮次，下方保留 v0.12.7 / v0.12.6 / v0.12.5 / v0.12.4 / v0.12.3 / v0.12.2 / v0.12.1 / v0.12.0 记录。
+> v0.12.8 / v0.12.7 / v0.12.6 / v0.12.5 / v0.12.4 / v0.12.3 / v0.12.2 / v0.12.1 / v0.12.0 的完整实施轮次见下方保留章节；v0.11.2 及更早的轮次记录见内部归档 `archive/OPTIMIZATION_ROUNDS_v0.11.2.md`（不随公开包分发）。本文件顶部新增 v0.12.9 轮次，下方保留 v0.12.8 / v0.12.7 / v0.12.6 / v0.12.5 / v0.12.4 / v0.12.3 / v0.12.2 / v0.12.1 / v0.12.0 记录。
 >
 > 公开版说明：`archive/` 与含用户/第三方素材的截图、真实样例、PS 夹具仅保留在作者内部工作区，不随公开包分发；文中真实样例名仅用于说明验证覆盖（版权归原作者）。开源合规审核见 [LICENSE_AUDIT.md](LICENSE_AUDIT.md)。
+
+## v0.12.9 轮次（棋盘格 / 混合模式 / 撤销+重做）
+
+### A. 实施
+- **棋盘格**：`EnsureCheckerTexture`（32²、16px 单元 #FFF/#CCC、Repeat/Point）、`DrawTransparencyCheckerboard`（`GUI.BeginClip(localCanvas)` + `DrawTextureWithTexCoords` UV 宽高/16 → 8 屏幕像素格，锚定文档左上）；`DrawCanvas` 在预览前调用；`OnDisable` 销毁；mode 3 GPU/CPU 预览保留 alpha（不再烘焙暗色棋盘）。
+- **混合模式**：`MaskBlend.MenuKeys/MenuNames/MenuIndex`（26 项）；LayerList `混合` 下拉 + `SetLayerBlendModeFromMenu`（`PushLayerStructureUndo` + MarkEdited；一次选择一条撤销）；CPU/GPU 已支持（前 20 GPU、后 6 CPU 回退）；复用既有 blend 字段贯通结构快照/UndoState/Transform/复制/工程/PSD。
+- **重做**：`_redoStack/_redoMemoryBytes`；`CaptureOppositeState`（结构/像素/变换/钢笔逆向）；`ApplyUndoState` 从原 `UndoLast` 拆出；`UndoLast`/`RedoLast` 互推；`PushRedoState` 预算裁剪；`PushUndoState` 清重做；`ClearUndoRedoHistory` 替换所有 `_undoStack.Clear()`；`RedoFromShortcut` 50ms 防抖；`Ctrl+Shift+Z`/`Ctrl+Y`；菜单/工具栏/画笔工具条/帮助；图层底部提示。
+
+### B. 验证
+- `V0129` 13 项 PASS：棋盘格导出逐字节不变/预览 alpha；26 模式与必需 6 模式数值；全 26 模式 CPU/GPU 0 失配；UI helper 混合+撤销/重做；不透明度/填充撤销/重做；新操作清重做；快捷键；复制；工程保存/读取+旧默认；拖动排序撤销/重做；像素撤销/重做；新文档清栈。
+- 真实 UI：棋盘格实拍（含 220% 缩放/平移、mode3）；正片叠底实拍；真实键盘 `Alt+Z`/`Ctrl+Shift+Z`/`Ctrl+Y` 日志确认。
+- 自检 23+6 PASS（含 blend 20 sep+6 nonsep、GPU/CPU ±2）；编译/控制台 0 error。
+- 合规：W3C Compositing and Blending Level 1（§5/§9/§10.1）与 Adobe PDF Reference 1.7/ISO 32000-1；独立实现、无代码复制、无新依赖；LICENSE_AUDIT §19。
 
 ## v0.12.8 轮次（拾色器 PS 化 / 图层滑块 / 按钮尺寸）
 

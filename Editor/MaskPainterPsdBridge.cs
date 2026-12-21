@@ -449,7 +449,7 @@ namespace Yuwanovo.MaskPainter
                 _selectionAnchor = _activeLayer;
                 if (_activeLayer != null) _selectedNodes.Add(_activeLayer);
                 _selection = null; _hasSelection = false; _selectionCount = 0;
-                _undoStack.Clear();
+                ClearUndoRedoHistory();
                 _undoMemoryBytes = 0;
                 _undoMemoryEvicted = false;
                 _strokeActive = false; _panning = false; _hasLastUv = false; _hoverInCanvas = false;

@@ -1,9 +1,9 @@
-# 开源许可证审核报告 — RealTimeMaskPainter v0.12.8
+# 开源许可证审核报告 — RealTimeMaskPainter v0.12.9
 
-- 审核日期：2026-12-19 ~ 2026-12-20（v0.12.0 交付前/后复核；v0.12.1 增量复核见 §10；v0.12.2 增量复核见 §11；v0.12.3 增量复核见 §13；v0.12.4 增量复核见 §14；v0.12.5 增量复核见 §15；v0.12.6 增量复核见 §16；v0.12.7 增量复核见 §17；v0.12.8 增量复核见 §18）
-- 审核对象：`<plugin-repo>`（源码+文档）、`<delivery-package>/`、`RealTimeMaskPainter_v0.12.8.unitypackage`、`RealTimeMaskPainter_v0.12.8.zip`、开发期参考素材/工作区（`<internal-workspace>/`，不随包分发）
+- 审核日期：2026-12-19 ~ 2026-12-21（v0.12.0 交付前/后复核；v0.12.1 增量复核见 §10；v0.12.2 增量复核见 §11；v0.12.3 增量复核见 §13；v0.12.4 增量复核见 §14；v0.12.5 增量复核见 §15；v0.12.6 增量复核见 §16；v0.12.7 增量复核见 §17；v0.12.8 增量复核见 §18；v0.12.9 增量复核见 §19）
+- 审核对象：`<plugin-repo>`（源码+文档）、`<delivery-package>/`、`RealTimeMaskPainter_v0.12.9.unitypackage`、`RealTimeMaskPainter_v0.12.9.zip`、开发期参考素材/工作区（`<internal-workspace>/`，不随包分发）
 - 审核范围：第三方代码/算法/文档参考的许可证与归属；交付包中第三方代码/素材/二进制；GPL/AGPL 等 copyleft 风险；文档/截图/测试样例的版权与隐私；MIT/BSD/Apache 义务履行（版权声明、许可文本随附、NOTICE、商标）。
-- 结论：**可开源发布（低残余风险）**。未发现 GPL/AGPL 或未声明第三方代码；审核发现并已整改：交付包截图含第三方/用户美术、许可声明不完整/个别版权信息不准确、文档含本机绝对路径与内部证据、unitypackage 未随附 MIT 许可文本。整改后公开包仅含原创代码 + 文档 + 许可声明（无样例/截图/参考源码）。**v0.12.1 增量复核（§10）、v0.12.2 增量复核（§11）、v0.12.3 增量复核（§13）、v0.12.4 增量复核（§14）、v0.12.5 增量复核（§15）、v0.12.6 增量复核（§16）、v0.12.7 增量复核（§17）与 v0.12.8 增量复核（§18）：仅修改本项目原创代码与文档，未新增第三方代码/素材/依赖；PSD codec 11 文件与许可文件未改；验证截图不随公开包分发（v0.12.1 为自绘图案，v0.12.2~v0.12.8 为真实窗口实拍，仅内部证据）；结论维持“可开源发布（低残余风险）”。** 本报告为工程合规审核，不构成法律意见；商业/高风险发布建议由律师复核。
+- 结论：**可开源发布（低残余风险）**。未发现 GPL/AGPL 或未声明第三方代码；审核发现并已整改：交付包截图含第三方/用户美术、许可声明不完整/个别版权信息不准确、文档含本机绝对路径与内部证据、unitypackage 未随附 MIT 许可文本。整改后公开包仅含原创代码 + 文档 + 许可声明（无样例/截图/参考源码）。**v0.12.1 增量复核（§10）、v0.12.2 增量复核（§11）、v0.12.3 增量复核（§13）、v0.12.4 增量复核（§14）、v0.12.5 增量复核（§15）、v0.12.6 增量复核（§16）、v0.12.7 增量复核（§17）、v0.12.8 增量复核（§18）与 v0.12.9 增量复核（§19）：仅修改本项目原创代码与文档，未新增第三方代码/素材/依赖；PSD codec 11 文件与许可文件未改；验证截图不随公开包分发（v0.12.1 为自绘图案，v0.12.2~v0.12.9 为真实窗口实拍，仅内部证据）；结论维持“可开源发布（低残余风险）”。** 本报告为工程合规审核，不构成法律意见；商业/高风险发布建议由律师复核。
 
 ---
 
@@ -307,3 +307,29 @@
 - **公开 zip**：`RealTimeMaskPainter_v0.12.8.zip` — **59 条目**：`Editor/`（46 文件，无 `.meta`）+ 公开文档 11 个 + `.gitignore` + `RealTimeMaskPainter_v0.12.8.unitypackage`；**不含**截图/归档/内部证据清单/真实样例/参考源码/SHA256SUMS/`.meta`；zip 大小与 SHA-256 记录在 `<delivery-root>/SHA256SUMS.txt`（本审核文件位于 zip 内，不内嵌 zip 自身哈希）。
 - **公开 dist 目录**：`RealTimeMaskPainter_v0.12.8/`（`Editor/` 46 文件 + `.meta`、11 个公开文档、许可、`.gitignore`、`SHA256SUMS.txt`）。
 - **清理与用户数据**：`Assets/Editor/MaskPainterDev/`、`Assets/MaskPainter/Masks`、测试 autosave、`MaskPainterPackageTmp.cs`、探针临时 `EditorPrefs`（含 `MaskPainter.v012.ColorSwatches`）已清理；用户 `MaskPainterProjects/` 6 文件已恢复并哈希一致；`Assets/MaskPainter/Images/白纸上的彩绘猫耳少女 doodle 拷贝.jpg` 未动；编译/自检 0 error；场景未保存（标题无 `*`）；窗口关闭；`Editor/Psd` 11 文件哈希与 v0.12.0 冻结一致；按用户要求未创建 tag/Release。
+
+---
+
+## 19. v0.12.9 增量复核（棋盘格 / 混合模式 / 撤销+重做）与算法来源合规（2026-12-21）
+
+### 19.1 变更范围
+
+- **改动文件（9 个代码文件，均本项目原创）**：`MaskBlend.cs`（新增 `MenuKeys/MenuNames/MenuIndex`；既有混合公式未改）、`RealTimeMaskPainterWindow.LayerList.cs`（混合模式下拉 + `SetLayerBlendModeFromMenu`）、`RealTimeMaskPainterWindow.cs`（棋盘格纹理/绘制/清理、mode3 预览、重做栈字段、撤销/重做拆分、快捷键/菜单/工具栏/帮助、`PushUndoState` 清重做）、`RealTimeMaskPainterWindow.Undo.cs`（`ClearUndoRedoHistory`/`ClearRedoHistory`/`PushRedoState`/`CaptureOppositeState`/`UndoLast`/`RedoLast`/`RedoFromShortcut`）、`RealTimeMaskPainterWindow.Tools.cs`（`BuildPenUndoState`、画笔工具条重做按钮）、`RealTimeMaskPainterWindow.ColorLayers.cs`（mode3 预览 alpha、撤销清空替换）、`RealTimeMaskPainterWindow.ProjectIO.cs`（版本号 0.12.9、撤销清空替换）、`RealTimeMaskPainterWindow.ImageImport.cs`、`MaskPainterPsdBridge.cs`（仅 `_undoStack.Clear()`→`ClearUndoRedoHistory()`）；另同步文档与重打包。
+- **未改动**：`Editor/Psd/*.cs` 11 文件（冻结哈希）、`Shaders/MaskPainterCompose.shader`（未改，仍支持 20 分离模式）、`LICENSE.md`、`Editor/THIRD_PARTY_NOTICES.md`、根 `LICENSE`/`NOTICE`、`HardwareSampler.cs`、两套 `*SelfTest.cs`、`MaskPainterBrush.cs`、`MaskSelection.cs`、`MaskPainterSettings.cs`、调色器/保存栏/滑块 UI；未新增第三方库/代码/素材/二进制/字体/图片随包。
+
+### 19.2 算法来源与合规结论
+
+- **分离型混合模式**（normal/multiply/screen/overlay/darken/lighten/color-dodge/color-burn/hard-light/soft-light/difference/exclusion 及 linear dodge/burn/light、vivid/pin/hard mix、subtract/divide）：公式依据 **W3C *Compositing and Blending Level 1***（Candidate Recommendation Draft, 2024-03-21）§5（simple alpha compositing）、§9（Porter-Duff source-over）、§10.1（separable blend modes）以及 **Adobe *PDF Reference 1.7* / ISO 32000-1** 的混合模式定义；扩展线性/减除/划分等沿用本项目 v0.12.0 已审核的自写实现（`MaskBlend.cs`、`MaskPainterCompose.shader`）。链接：https://www.w3.org/TR/compositing-1/ ；https://opensource.adobe.com/dc-acrobat-sdk-docs/pdfstandards/pdfreference1.7old.pdf 。
+- **非分离型**（hue/saturation/color/luminosity；较暗/较亮颜色）：依据 Adobe *PDF Reference 1.7* / ISO 32000-1 §11.3.4 的公式，本项目在 `MaskBlend.BlendNonSeparable` 中自行实现（既有）。链接同上。
+- **未复制源码**：仅参考公开标准中的数学公式，由本项目自行编写 C# 与既有 shader；未复制任何 GitHub 仓库、博客、论坛或第三方库代码；未引入第三方依赖、素材或二进制。W3C 文档按 W3C Document License（宽松文档许可）发布，本项目仅参考公式、未复制文档文本；Adobe PDF 规范为公开标准；不产生新的署名或源代码披露义务。
+- **本项目许可证**：维持 **MIT**；无需修改 `LICENSE`/`NOTICE`/`THIRD_PARTY_NOTICES.md` 的许可主体（仅版本标注同步）。GitHub 许可证/合规风险：**低 / 无新增义务**；未发现 GPL/AGPL 或未声明代码。
+- **棋盘格与撤销/重做**：棋盘格纹理/绘制/裁剪、逆状态捕获与重做栈均为本项目原创实现，无第三方代码。
+- **截图/素材**：v0.12.9 窗口实拍（`v0129_checker.png`、`v0129_checker_zoom.png`、`v0129_checker_mode3.png`、`v0129_blend_normal.png`、`v0129_blend_multiply.png`）含用户工程/自绘测试内容/UI 路径；**仅内部证据、不随公开包分发**。
+- **结论**：维持 **可开源发布（低残余风险）**；无新增合规义务。
+
+### 19.3 交付校验
+
+- **unitypackage**：`RealTimeMaskPainter_v0.12.9.unitypackage` — **317,623 bytes**；SHA-256 `AB282C3F44171DEE08788FBBDDE169A837373DD64A7E899B33A1BAE7AF6F58EA`；解包：**49 pathname = 46 文件 + 3 目录**（42 `.cs` + shader + asmdef + `LICENSE.md` + `THIRD_PARTY_NOTICES.md`）；无 `.psd/.png/.dll/.py/样例/截图`；46 asset 与 dist `Editor/` 逐一一致（0 mismatch）。
+- **公开 zip**：`RealTimeMaskPainter_v0.12.9.zip` — **59 条目**（`Editor/` 46 文件无 `.meta` + 公开文档 11 个 + `.gitignore` + `RealTimeMaskPainter_v0.12.9.unitypackage`）；不含截图/内部证据/样例/参考源码/SHA256SUMS/`.meta`；大小与 SHA-256 记录在 `SHA256SUMS.txt`。
+- **清理与用户数据**：`Assets/Editor/MaskPainterDev/`（`DEBUG/V0129/*`）、`Assets/MaskPainter/Masks`、测试 autosave、`MaskPainterPackageTmp.cs`、探针临时 EditorPrefs 已清理；用户 `MaskPainterProjects/` 6 文件恢复且哈希一致；`Assets/MaskPainter/Images/白纸上的彩绘猫耳少女 doodle 拷贝.jpg` 未动；编译/刷新/自检 0 error；场景未保存（标题无 `*`）；窗口关闭；`Editor/Psd` 11 文件冻结哈希一致；按用户要求未创建 tag/Release。
+- **如实声明**：真实鼠标点选 `EditorGUI.Popup` 混合菜单项未自动化（同一 `SetLayerBlendModeFromMenu` 由探针验证；真实键盘 Alt+Z/Ctrl+Shift+Z/Ctrl+Y 验证）；棋盘格缩放/平移以 `_zoom/_pan` 状态实拍；v0.12.8 的调色器/保存栏/滑块真实交互证据仍有效（未改）。
