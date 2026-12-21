@@ -1,5 +1,40 @@
 # 更新日志（CHANGELOG）
 
+## v0.12.12 — PSD 清晰度修复：预览按缩放 1:1 / GPU 负 bbox 原点偏移 / 实时预览上限（2026-12-21）
+
+> 样本 `表情参考.psd`（1865×2052）实测：PSD 解析/图层/画布像素全分辨率且正确（base 与 PSD BaseRgba 逐字节一致；全分辨率合成 vs PSD 合并图 PSNR 57.91）；模糊来自预览渲染环节：① 画布预览纹理固定上限 768（bounds 2450×2052 → 768×643，scale 0.3135，仅 12.9% 像素）；② GPU 合成负 bbox 原点 `(int)(origin+0.5)` 截断导致整图 1px 偏移（GPU vs CPU max 255/RMSE 12.03）。已修复；`V0132V` 13 项 PASS；自检 23+6 PASS；未创建 tag/Release。
+
+### 1. 根因（量化）
+- **PSD 解析/生成无降采样**：`表情参考.psd` 60 layer records、59 Roots + 自动底图 `背景`、57 项强制栅格化；`BaseRgba`/`MergedCompositeRgba` 均 15,307,920 B = 1865×2052×4；`maxLeaf=2019×2052`；导入后 `_basePixels` 3,826,980 px 与 BaseRgba 逐字节一致（maxDiff=0）；全分辨率可见合成 vs PSD 合并图 PSNR 57.91（maxDiff 30，烘焙近似）。
+- **预览 768 上限（主因）**：`PreviewSize=768` 固定；样本可见 bounds 2450×2052（图层超画布 minX=-160）→ 预览 768×643、scale 0.3135；预览上采样 vs 全分辨率 PSNR 24.57、梯度比 0.582；231% 视图 screenRatio≈0.31（约 3.2× 放大）。
+- **GPU 负 bbox 原点 1px 偏移**：shader `CanvasPixelCenter` 用 `(int)(_BBoxOrigin.x + 0.5)`，负数向零截断（-160→-159）；GPU vs CPU 画布 503,247/3,826,980 像素差>2、239,808 差>10、maxDiff 255、RMSE 12.03；CPU 预览 vs 全分辨率 PSNR 91.60；`60.psd`/`12345.psd`（原点 0）maxDiff≤1。这是文字边缘偏软/与 PS 不一致的第二来源。
+- **实时预览上限**：`RealtimePreviewMaxDim=1024`（仅目标贴图文档启用；PSD 新文档无 target）。
+
+### 2. 修改
+- **画布预览自适应分辨率**（`RealTimeMaskPainterWindow.cs`/`.ColorLayers.cs`）：
+  * `PreviewSize=768` 改为最小长边，新增 `PreviewMaxDim=4096`；`ComputePreviewTargetScale` = clamp(`_viewDisplayScale × pixelsPerPoint`, 768/长边, 1) 且 ≤4096/长边 → 1 预览像素≈1 物理屏幕像素，100%+ 1:1 源像素。
+  * `UpdateMaskPreviewFromLayers` 按该比例生成；`_previewScale` 记录实际比例；样本 231% 视图预览 2450×2052。
+  * `DrawCanvas` 检测 displayScale 变化 → `SchedulePreviewViewRefresh`/`FlushPreviewViewRefresh`（100ms 防抖后重建并重绘）；窗口尺寸/缩放/平移适配。
+  * `PreviewQualitySuffix()`：超 4096 上限时工具栏显示 `· 预览降采样 0.50×（上限 4096）`（不静默）及实时预览超限提示；缩放标签 tooltip 更新。
+- **GPU shader 负原点修复**（`Shaders/MaskPainterCompose.shader` Pass 0/1）：`(int)floor(_BBoxOrigin.x + 0.5)`（y 同）；修复后 GPU vs CPU maxDiff=1、RMSE=0.01、0 像素差>2。
+- **实时预览上限**：`RealtimePreviewMaxDim 1024 → 4096`；tooltip/降采样后缀。
+- **未改动**：PSD codec 11 文件、PSD 导入入口/多状态/扁平化兜底、图层结构/显隐/混合/撤销、工程保存读取、图片/WIC 导入、调色器/滑块/棋盘格。
+
+### 3. 验证（V0132V 13 项 PASS）
+- A `打开…` 无底图：base 哈希一致、59 roots、全分辨率 vs 合并图 PSNR 57.91、预览 2450×2052/scale 1.0/PSNR 99.00/梯度 1.000、GPU=CPU max 1；
+- B `打开…` 已有底图（`1_tuned_195219`）+ 追加 60 层（Roots 61，底=背景）；C 底图+新建图层（Roots 62，新层保留）；PSD 内容签名一致；预览 1:1 PSNR 99.00；
+- D `添加 PSD…` + 底图 + 高频 `sharp.psd`；E `拖入` + 底图 + 新建图层 + 高频 PSD；F/F2 `打开…` 无底图 + 高频 PSD（1600×900，1px 条纹在 1:1 预览保留 255/0）；预览 PSNR 99.00/梯度 1.000；
+- G `60.psd` 9 层/文字；H 图片拖入独立层、显隐合成恢复、工程保存/读取逐字节一致；I 4096 上限降采样提示；UI 231% 实拍 `v0132_ui_sharp.png`（preview 2450×2052、scale 1.0、suffix 空）。
+- 前后指标：预览 768×643→2450×2052；PSNR 24.57→99.00；梯度 0.582→1.000；GPU/CPU max 255→1；全分辨率 vs PSD 合并图保持 57.91。
+
+### 4. 仍会模糊/限制（明确）
+- 预览 bounds 长边 >4096（8192 画布/大量画布外像素）→ 4096 降采样并显示倍率（不静默）；4096 及以下正常视图 1:1。
+- 缩放 >100%：源像素 1:1 上限，双线性放大（同 PS，不增细节）；预览不因 >100% 重复降采样。
+- PSD 智能对象/文字缓存像素若低清无法补；烘焙近似（样本 PSNR 57.91/maxDiff 30）。
+- HiDPI 按 `pixelsPerPoint` 采样；实时预览上限 4096，目标贴图过滤/压缩影响模型观感；样本无 target 未做场景实拍。
+- 性能/内存：100% 预览可达数 MP（样本 ~5.0M，约 20MB 纹理+20MB 像素数组）；缩放 100ms 防抖；CPU/非分离合成更慢；未验证 8192²+多层 100% 性能。
+- 图层缩略图 96px 仅面板用；导出/保存始终全分辨率。
+
 ## v0.12.11 — PSD 导入修复：“打开…”支持 PSD / 无底图与新建图层均可烘焙 / 扁平化 PSD 兜底（2026-12-21）
 
 > 截图 `打开工程失败：C:/Users/.../Pictures/12345.psd` 的根因是 **`打开…`/Ctrl+O 只接受 `.mpmask`**，选 PSD 在 `LoadProjectFile` 头部校验即失败（先于 PSD 解析/底图/烘焙）；PSD 导入入口本身不依赖预选底图（12345.psd 无文档/无底图/选中底图/新建图层均实测成功）。本轮修复入口分流、补齐扁平化/无像素叶 PSD 的合并图兜底与空 PSD 明确失败。`V0131V` **17 项 PASS**；自检 23+6 PASS；未创建 tag/Release。

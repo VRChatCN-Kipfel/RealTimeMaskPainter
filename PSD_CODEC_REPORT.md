@@ -1,6 +1,6 @@
-# RealTimeMaskPainter v0.12.11 — PSD Codec Report
+# RealTimeMaskPainter v0.12.12 — PSD Codec Report
 
-> v0.12.1 / v0.12.2 / v0.12.3 / v0.12.4 / v0.12.5 / v0.12.6 / v0.12.7 / v0.12.8 / v0.12.9 / v0.12.10 / v0.12.11：PSD 编解码模块（`Editor/Psd/` 11 文件）与 v0.12.0 完全相同，未改动；本报告内容沿用 v0.12.0 验证结果。
+> v0.12.1 / v0.12.2 / v0.12.3 / v0.12.4 / v0.12.5 / v0.12.6 / v0.12.7 / v0.12.8 / v0.12.9 / v0.12.10 / v0.12.11 / v0.12.12：PSD 编解码模块（`Editor/Psd/` 11 文件）与 v0.12.0 完全相同，未改动；本报告内容沿用 v0.12.0 验证结果。
 
 Module: `Yuwanovo.MaskPainter.Psd` — pure C# PSD reader / baker / writer.
 Source: `work/psd_codec/src/*.cs` (11 files, ~7.1k lines). Tests & logs: `work/psd_codec/tests/`,
@@ -352,3 +352,8 @@ src. Final verification logs in `reports/` were produced with this final src.
 ## 8. Source references & compliance
 
 See `THIRD_PARTY_NOTICES.md` for full copyright notices and license texts. No GPL/AGPL code; runtime has no third-party dependencies. psd-tools (MIT; 1.28 LICENSE: Copyright (c) 2019 Kota Yamaguchi), ag-psd (MIT; Copyright (c) 2016 Agamnentzar), Paint.NET PSD Plugin (MIT + portions BSD-3-Clause; Copyright (c) 2006-2007 Frank Blumenberg, 2010-2016 Tao Yue, BSD portions Copyright (c) 2006 Jonas Beckeman), PhotoCraft (dual MIT OR Apache-2.0; MIT Copyright (c) 2026 ArtCraft Team and the PhotoCraft contributors) and the Adobe PSD specification were used as format/behavior references only during development/verification; no upstream source code was copied or redistributed. The Unity `com.unity.2d.psdimporter` package (Unity Companion License) was only a read-only reference copy and is not redistributed.
+
+## v0.12.12 补充：PSD 解析分辨率核对（codec 未改）
+
+- 样本 `表情参考.psd`：60 layer records、59 Roots + 自动底图 `背景`、57 项强制栅格化；`BaseRgba`/`MergedCompositeRgba` 均 15,307,920 B = 1865×2052×4；导入 base 与 BaseRgba 逐字节一致；全分辨率合成 vs 合并图 PSNR 57.91 / maxDiff 30。
+- 结论：PSD 解析/图层缓存/画布生成均为全分辨率；v0.12.11 的“模糊”来自**预览纹理 768 上限**（768×643 vs 2450×2052 bounds）与 **GPU 负 bbox 原点 1px 偏移**，不属于 codec 问题；v0.12.12 修复预览/渲染后清晰（预览 2450×2052、PSNR 99、GPU=CPU max 1）。`Editor/Psd/` 11 文件未改。

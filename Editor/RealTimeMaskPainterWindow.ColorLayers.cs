@@ -1036,17 +1036,14 @@ namespace Yuwanovo.MaskPainter
             _previewMinY = minY;
             _previewW = bw;
             _previewH = bh;
+            // v0.12.12：预览分辨率自适应当前缩放（1 预览像素 ≈ 1 物理屏幕像素）：
+            // 长边至少 PreviewSize(768)，最高 1:1 源像素；受 PreviewMaxDim(4096) 与最小 768 下限约束。
+            // 旧实现固定 768：1865×2052 PSD（可见 bounds 2450×2052）预览仅 768×643（0.313×），放大后明显模糊。
             int tw, th;
-            if (bw >= bh)
-            {
-                tw = PreviewSize;
-                th = Mathf.Clamp(Mathf.RoundToInt(PreviewSize * (float)bh / bw), 1, PreviewSize);
-            }
-            else
-            {
-                th = PreviewSize;
-                tw = Mathf.Clamp(Mathf.RoundToInt(PreviewSize * (float)bw / bh), 1, PreviewSize);
-            }
+            float targetScale = ComputePreviewTargetScale(bw, bh);
+            tw = Mathf.Clamp(Mathf.RoundToInt(bw * targetScale), 1, PreviewMaxDim);
+            th = Mathf.Clamp(Mathf.RoundToInt(bh * targetScale), 1, PreviewMaxDim);
+            _previewScale = Mathf.Min(tw / (float)Mathf.Max(1, bw), th / (float)Mathf.Max(1, bh));
             if (_maskPreview == null || _previewTexW != tw || _previewTexH != th)
             {
                 if (_maskPreview != null) DestroyImmediate(_maskPreview);
@@ -1103,6 +1100,7 @@ namespace Yuwanovo.MaskPainter
             _maskPreview.SetPixels32(_previewPixels);
             _maskPreview.Apply(false);
             _previewNeedsFullRefresh = false;
+            _previewViewDirty = false;
         }
 
         /// <summary>单个预览像素的 CPU 合成（与 GPU 预览同公式）；全量/增量预览共用，保证映射与结果一致。</summary>

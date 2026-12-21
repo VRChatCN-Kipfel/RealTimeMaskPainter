@@ -1,8 +1,27 @@
-# 优化与迭代记录 — v0.12.11
+# 优化与迭代记录 — v0.12.12
 
-> v0.12.10 / v0.12.9 / v0.12.8 / v0.12.7 / v0.12.6 / v0.12.5 / v0.12.4 / v0.12.3 / v0.12.2 / v0.12.1 / v0.12.0 的完整实施轮次见下方保留章节；v0.11.2 及更早的轮次记录见内部归档 `archive/OPTIMIZATION_ROUNDS_v0.11.2.md`（不随公开包分发）。本文件顶部新增 v0.12.11 轮次，下方保留 v0.12.10 / v0.12.9 / v0.12.8 / v0.12.7 / v0.12.6 / v0.12.5 / v0.12.4 / v0.12.3 / v0.12.2 / v0.12.1 / v0.12.0 记录。
+> v0.12.11 / v0.12.10 / v0.12.9 / v0.12.8 / v0.12.7 / v0.12.6 / v0.12.5 / v0.12.4 / v0.12.3 / v0.12.2 / v0.12.1 / v0.12.0 的完整实施轮次见下方保留章节；v0.11.2 及更早的轮次记录见内部归档 `archive/OPTIMIZATION_ROUNDS_v0.11.2.md`（不随公开包分发）。本文件顶部新增 v0.12.12 轮次，下方保留 v0.12.11 / v0.12.10 / v0.12.9 / v0.12.8 / v0.12.7 / v0.12.6 / v0.12.5 / v0.12.4 / v0.12.3 / v0.12.2 / v0.12.1 / v0.12.0 记录。
 >
 > 公开版说明：`archive/` 与含用户/第三方素材的截图、真实样例、PS 夹具仅保留在作者内部工作区，不随公开包分发；文中真实样例名仅用于说明验证覆盖（版权归原作者）。开源合规审核见 [LICENSE_AUDIT.md](LICENSE_AUDIT.md)。
+
+## v0.12.12 轮次（PSD 清晰度：自适应预览 / GPU 负原点采样）
+
+### A. 量化根因
+- 样本 `表情参考.psd`：1865×2052，60 layer records / 59 Roots + 底图 `背景` / 57 强制栅格化；Base/Merged 均 15,307,920 B 全分辨率；导入 base 逐字节一致；全分辨率合成 vs 合并图 PSNR 57.91（maxDiff 30）→ 解析/生成无降采样。
+- 预览固定 `PreviewSize=768`：bounds 2450×2052 → 预览 768×643（scale 0.3135，12.9% 像素）；预览上采样 vs 全分辨率 PSNR 24.57、梯度 0.582。
+- GPU shader 负 bbox 原点 `(int)(-160+0.5)` 截断 → 1px 偏移：GPU vs CPU 503,247 px 差>2、239,808 差>10、max 255、RMSE 12.03；CPU 预览 vs 全分辨率 PSNR 91.60；原点 0 的 60/12345 GPU=CPU max≤1。
+- 实时预览上限 1024（仅 target 贴图文档）。
+
+### B. 实施
+- `RealTimeMaskPainterWindow.cs`/`.ColorLayers.cs`：`PreviewSize=768` 仅下限、`PreviewMaxDim=4096`；`ComputePreviewTargetScale`；`UpdateMaskPreviewFromLayers` 自适应 tw/th + `_previewScale`；`DrawCanvas` 检测 displayScale → `Schedule/FlushPreviewViewRefresh`（100ms 防抖）；`PreviewQualitySuffix` 工具栏降采样提示；tooltip。
+- `Shaders/MaskPainterCompose.shader` Pass 0/1：`(int)floor(_BBoxOrigin.x + 0.5)`（y 同）。
+- `RealtimePreview.cs`：`RealtimePreviewMaxDim 1024→4096`；tooltip/提示。
+- 版本 0.12.12；PSD codec/导入/图层/保存/图片导入未改。
+
+### C. 验证
+- `V0132V` 13 项 PASS：A 打开…无底图（base 哈希一致、59 roots、合并图 PSNR 57.91、预览 2450×2052/PSNR 99/梯度 1.0、GPU=CPU max1）；B 底图（Roots 61）、C 底图+新层（Roots 62、新层保留）；D 添加 PSD… + sharp.psd；E 拖入 + 新层 + sharp.psd；F/F2 打开…新文档 sharp（1px 条纹保留）；G 60.psd；H 图片拖入/显隐/保存读取；I 降采样提示。
+- 前后：预览 768×643→2450×2052；PSNR 24.57→99.00；梯度 0.582→1.000；GPU/CPU max 255→1；合并图 57.91 不变。
+- 231% 实拍 `v0132_ui_sharp.png`（预览 2450×2052、scale 1.0、suffix 空）；自检 23+6 PASS；控制台 0 error。
 
 ## v0.12.11 轮次（PSD 入口分流 / 多状态烘焙 / 扁平化兜底）
 

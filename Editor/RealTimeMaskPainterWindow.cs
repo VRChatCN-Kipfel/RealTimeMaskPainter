@@ -7,7 +7,7 @@ using UnityEngine.SceneManagement;
 namespace Yuwanovo.MaskPainter
 {
     /// <summary>
-    /// 实时蒙版绘制 v0.12.11（“打开…”/Ctrl+O 支持 PSD/PSB 直接分层烘焙导入（不再误报“打开工程失败”）+ PSD 无底图/新建图层追加路径与扁平化/无像素叶 PSD 的合并合成图兜底 + 空 PSD 明确报错 + 拖入图片独立图层/WIC 多格式 + 棋盘格/混合模式/撤销重做 + 拾色器/图层滑块/按钮尺寸；UV 区域快速选择+边缘拓补/靶标光标/内部空隙补实/覆盖层无旧线；所选贴图/图片=默认底图层可编辑、快速滑动画笔、PS 式图层（填充/不透明度/混合模式）、PSD 互通、变换实时预览、钢笔、撤销预算、自动保存、GPU 合成、HUD）
+    /// 实时蒙版绘制 v0.12.12（画布预览按缩放自适应 1:1 物理像素（≥768、≤4096；不再固定 768 模糊）+ GPU 合成负 bbox 原点 floor 修复（消除图层超画布时 1px 偏移）+ 实时预览上限 4096/降采样提示 + “打开…”支持 PSD + 拖入图片独立图层/WIC 多格式 + 棋盘格/混合模式/撤销重做 + 拾色器/图层滑块/按钮尺寸；UV 区域快速选择+边缘拓补/靶标光标/内部空隙补实/覆盖层无旧线；所选贴图/图片=默认底图层可编辑、快速滑动画笔、PS 式图层（填充/不透明度/混合模式）、PSD 互通、变换实时预览、钢笔、撤销预算、自动保存、GPU 合成、HUD）
     /// 布局：左侧窄栏（扫描当前场景贴图 + 画笔 + 保存），右侧大画布（原图上实时画黑白蒙版）。
     /// - 贴图从"当前场景里被材质引用的 Texture2D"扫描列表里选
     /// - 黑白蒙版：RGB=黑白值，Alpha=绘制覆盖度（仅预览用，保存时输出不透明 PNG）
@@ -19,6 +19,8 @@ namespace Yuwanovo.MaskPainter
         private const string WindowTitle = "实时蒙版绘制";
         private const string MenuRoot = "实时蒙版绘制";
         private const int PreviewSize = 768;
+        // v0.12.12：画布预览不再固定 768；按当前缩放所需的屏幕采样率生成（至少 768 长边，最高不超源像素 1:1，长边上限 4096）。
+        private const int PreviewMaxDim = 4096;
         private const int UvWireframeSize = 1024;
         private const int MaxMaskSize = 8192;
         private const float ToolbarHeight = 28f;
@@ -211,6 +213,12 @@ namespace Yuwanovo.MaskPainter
         // v0.12.9：画布透明棋盘格（仅 OnGUI 观察用；不进入预览/合成/导出/工程）
         private Texture2D _checkerTex;
         private Color32[] _previewPixels;
+        // v0.12.12：预览分辨率自适应（显示像素/画布像素；实际预览像素/画布像素）
+        private float _viewDisplayScale;
+        private float _previewScale;
+        private bool _previewViewDirty;
+        private bool _previewViewRefreshScheduled;
+        private double _previewViewChangedAt = -10.0;
         private int _maskW;
         private int _maskH;
         /// <summary>一步撤销：可能是蒙版像素快照，也可能是钢笔/选区状态快照。</summary>
@@ -932,6 +940,62 @@ namespace Yuwanovo.MaskPainter
             UpdateRealtimePreviewTexture();
         }
 
+        /// <summary>
+        /// v0.12.12：按当前预览 bounds 与屏幕采样率计算预览比例。
+        /// viewScale = 当前画布显示比例 × EditorGUIUtility.pixelsPerPoint（GUI 点→物理像素）；
+        /// 目标：1 预览像素 ≈ 1 物理屏幕像素，不低于 768 长边（性能下限），不超过源像素 1:1 与 PreviewMaxDim。
+        /// </summary>
+        private float ComputePreviewTargetScale(int bw, int bh)
+        {
+            float maxDim = Mathf.Max(1f, Mathf.Max(bw, bh));
+            float minScale = Mathf.Min(1f, PreviewSize / maxDim);
+            float viewScale = _viewDisplayScale > 0f ? _viewDisplayScale * EditorGUIUtility.pixelsPerPoint : 0f;
+            float s = viewScale > 0f ? Mathf.Clamp(viewScale, minScale, 1f) : minScale;
+            if (maxDim * s > PreviewMaxDim) s = PreviewMaxDim / maxDim;
+            return s;
+        }
+
+        /// <summary>缩放/窗口尺寸变化后，防抖刷新预览分辨率（滚轮连续缩放期间先保持旧纹理，停 100ms 后按新比例重建）。</summary>
+        private void SchedulePreviewViewRefresh()
+        {
+            _previewViewDirty = true;
+            _previewViewChangedAt = EditorApplication.timeSinceStartup;
+            if (_previewViewRefreshScheduled) return;
+            _previewViewRefreshScheduled = true;
+            EditorApplication.delayCall += FlushPreviewViewRefresh;
+        }
+
+        private void FlushPreviewViewRefresh()
+        {
+            _previewViewRefreshScheduled = false;
+            if (this == null || !_previewViewDirty) return;
+            if (EditorApplication.timeSinceStartup - _previewViewChangedAt < 0.10)
+            {
+                _previewViewRefreshScheduled = true;
+                EditorApplication.delayCall += FlushPreviewViewRefresh;
+                return;
+            }
+            _previewViewDirty = false;
+            if (!HasValidMaskData()) return;
+            UpdateMaskPreviewFromLayers();
+            Repaint();
+        }
+
+        /// <summary>预览被 4096 上限/分辨率下限限制时的显式提示（不静默降级）；正常缩放时返回空串。</summary>
+        private string PreviewQualitySuffix()
+        {
+            string s = "";
+            if (_viewDisplayScale > 0f && _previewScale > 0f && HasValidMaskData())
+            {
+                float needed = Mathf.Min(1f, _viewDisplayScale * EditorGUIUtility.pixelsPerPoint);
+                if (needed > 1e-4f && _previewScale + 0.01f < needed)
+                    s += " · 预览降采样 " + (_previewScale / needed).ToString("0.00") + "×（上限 " + PreviewMaxDim + "）";
+            }
+            if (_realtimePreviewEnabled && _targetTexture != null && Mathf.Max(_targetTexture.width, _targetTexture.height) > RealtimePreviewMaxDim)
+                s += " · 实时预览降采样（≤" + RealtimePreviewMaxDim + "）";
+            return s;
+        }
+
         /// <summary>蒙版尺寸与像素数组必须一致，避免 OnGUI 中越界或写入错位。</summary>
         private bool HasValidMaskData()
         {
@@ -1192,7 +1256,7 @@ namespace Yuwanovo.MaskPainter
                 {
                     ZoomBy(1.25f);
                 }
-                GUILayout.Label(new GUIContent("缩放 " + Mathf.RoundToInt(_zoom * 100f) + "%" + (_dirty ? " · 未保存" : ""), "滚轮缩放（2%–6400%）/ 中键或空格平移；也可用 − / + 按钮或键盘 - / =；Ctrl+0 适应窗口 / Ctrl+1 100%"), EditorStyles.miniLabel);
+                GUILayout.Label(new GUIContent("缩放 " + Mathf.RoundToInt(_zoom * 100f) + "%" + (_dirty ? " · 未保存" : "") + PreviewQualitySuffix(), "滚轮缩放（2%–6400%）/ 中键或空格平移；也可用 − / + 按钮或键盘 - / =；Ctrl+0 适应窗口 / Ctrl+1 100%。画布预览按当前缩放以屏幕物理像素采样（长边 ≥768、≤4096，100% 时 1:1）；若因 >" + PreviewMaxDim + " 上限被降采样，此处显示倍率。"), EditorStyles.miniLabel);
                 GUILayout.Space(8f);
                 using (new EditorGUI.DisabledScope(_undoStack.Count == 0))
                 {
@@ -1311,6 +1375,12 @@ namespace Yuwanovo.MaskPainter
             Vector2 center = rect.center + _pan;
             Rect drawRect = new Rect(center.x - dispW * 0.5f, center.y - dispH * 0.5f, dispW, dispH);
             _drawRect = drawRect;
+            // v0.12.12：记录当前显示比例（GUI 像素/画布像素）；缩放或窗口尺寸变化后防抖重建预览分辨率。
+            if (Mathf.Abs(displayScale - _viewDisplayScale) > 1e-3f)
+            {
+                _viewDisplayScale = displayScale;
+                if (_maskPreview != null) SchedulePreviewViewRefresh();
+            }
 
             if (_transformActive) ProcessTransformEvent(Event.current, rect, drawRect, displayScale);
             else HandleCanvasEvents(rect, drawRect);

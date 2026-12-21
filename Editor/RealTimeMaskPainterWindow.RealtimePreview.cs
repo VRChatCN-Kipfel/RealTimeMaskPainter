@@ -22,7 +22,7 @@ namespace Yuwanovo.MaskPainter
             public readonly List<Material> clones = new List<Material>();
         }
 
-        private const int RealtimePreviewMaxDim = 1024;
+        private const int RealtimePreviewMaxDim = 4096;
 
         private static readonly string[] RealtimePreviewModeNames = { "原图 + 彩色叠加", "仅黑白蒙版", "原图 + 半透明叠加" };
 

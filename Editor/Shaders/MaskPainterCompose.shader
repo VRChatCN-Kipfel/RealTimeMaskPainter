@@ -1,5 +1,6 @@
 // v0.12.2 RealTimeMaskPainter GPU 合成（Editor-only hidden shader；Built-in 管线，线性 RT 原始字节运算以对齐 CPU 参考实现）。
 // v0.12.2：BASE/LAYER/TRANSFORM 的输出像素→画布像素映射改为整数精确公式（与 CPU 一致），修复 2048→768 预览约 8 万像素采样偏 1 格。
+// v0.12.12：bbox 原点可能为负（图层超出画布/粘贴板）；(int)(负整数 + 0.5) 向零截断会偏 +1 像素 → 改用 floor(... + 0.5)，与 CPU 的整数 bbox 原点一致。
 // Pass 0：把底图画布（RGBA，linear 上传）按「输出区域 = bbox 画布坐标」放入输出 RT；区域外透明。
 // Pass 1：把一层图层（straight RGBA，linear）按 bounds 叠到 backdrop 上，支持分离型混合模式 + 不透明度（与 CPU MaskBlend 同公式）。
 //         变换中（_UseTransform=1）：按统一变换的层目标中心/尺寸/角度逆采样源层 4-tap 预乘双线性，实现画布/场景实时预览。
@@ -47,8 +48,8 @@ Shader "Hidden/MaskPainterCompose"
                 oi = clamp(oi, int2(0, 0), int2((int)_OutRes.x - 1, (int)_OutRes.y - 1));
                 int bw = (int)(_OutSize.x + 0.5), bh = (int)(_OutSize.y + 0.5);
                 int ow = (int)(_OutRes.x + 0.5), oh = (int)(_OutRes.y + 0.5);
-                int cx = (int)(_BBoxOrigin.x + 0.5) + ((2 * oi.x + 1) * bw) / (2 * ow);
-                int cy = (int)(_BBoxOrigin.y + 0.5) + ((2 * oi.y + 1) * bh) / (2 * oh);
+                int cx = (int)floor(_BBoxOrigin.x + 0.5) + ((2 * oi.x + 1) * bw) / (2 * ow);
+                int cy = (int)floor(_BBoxOrigin.y + 0.5) + ((2 * oi.y + 1) * bh) / (2 * oh);
                 return float2(cx, cy) + 0.5;
             }
             float4 frag(v2f_img i) : SV_Target
@@ -88,8 +89,8 @@ Shader "Hidden/MaskPainterCompose"
                 oi = clamp(oi, int2(0, 0), int2((int)_OutRes.x - 1, (int)_OutRes.y - 1));
                 int bw = (int)(_OutSize.x + 0.5), bh = (int)(_OutSize.y + 0.5);
                 int ow = (int)(_OutRes.x + 0.5), oh = (int)(_OutRes.y + 0.5);
-                int cx = (int)(_BBoxOrigin.x + 0.5) + ((2 * oi.x + 1) * bw) / (2 * ow);
-                int cy = (int)(_BBoxOrigin.y + 0.5) + ((2 * oi.y + 1) * bh) / (2 * oh);
+                int cx = (int)floor(_BBoxOrigin.x + 0.5) + ((2 * oi.x + 1) * bw) / (2 * ow);
+                int cy = (int)floor(_BBoxOrigin.y + 0.5) + ((2 * oi.y + 1) * bh) / (2 * oh);
                 return float2(cx, cy) + 0.5;
             }
 
